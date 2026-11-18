@@ -232,6 +232,14 @@ export const env = {
       ? process.env.ENABLE_AI_RECRUITMENT === 'true' ||
         process.env.ENABLE_AI_RECRUITMENT === '1'
       : Boolean((process.env.OPENAI_API_KEY ?? '').trim()),
+  /**
+   * Local/dev only: expose AI feature flags in /me without OPENAI_API_KEY.
+   * Ignored in production. Lets local web match client chrome (e.g. AI questions).
+   */
+  aiFeaturesForceOn:
+    !isProduction &&
+    (process.env.AI_FEATURES_FORCE_ON === 'true' ||
+      process.env.AI_FEATURES_FORCE_ON === '1'),
   aiRecruitmentRateLimitWindowMs: parsePositiveInt(
     'AI_RECRUITMENT_RATE_LIMIT_WINDOW_MS',
     String(15 * 60 * 1000),

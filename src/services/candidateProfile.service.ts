@@ -104,8 +104,22 @@ export class CandidateProfileService {
       }
     }
 
+    if (input.email && input.email !== user.email) {
+      const emailOwner = await User.findOne({
+        email: input.email,
+        _id: { $ne: user._id },
+      }).select('_id');
+
+      if (emailOwner) {
+        throw new AppError('An account with this email already exists', HTTP_STATUS.CONFLICT);
+      }
+    }
+
     if (input.name !== undefined) {
       user.name = input.name;
+    }
+    if (input.email !== undefined) {
+      user.email = input.email;
     }
     if (input.phone !== undefined) {
       user.phone = input.phone;

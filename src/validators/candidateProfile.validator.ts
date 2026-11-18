@@ -145,6 +145,13 @@ const stringList = (maxItems: number, maxLen: number) =>
 export const candidateProfileUpdateSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('Enter a valid email address')
+      .max(255)
+      .optional(),
     phone: z
       .string()
       .trim()

@@ -12,6 +12,7 @@ import { Location } from '../models/Location';
 import { MediaFile } from '../models/MediaFile';
 import { User } from '../models/User';
 import type { AuthenticatedCandidate, AuthenticatedEmployer } from '../types/auth.types';
+import { ageFromDob } from '../utils/candidateProfileMapper';
 import { scoreJobMatch } from '../utils/matchScore';
 import {
   mapCandidateApplication,
@@ -384,12 +385,20 @@ async function loadEmployerCandidateView(candidateId: mongoose.Types.ObjectId) {
     return null;
   }
   const user = await User.findById(candidate.userId).select('name email phone avatar');
+  const dob = candidate.dateOfBirth ?? null;
+  const languageDetails = (candidate.languages ?? [])
+    .filter((item) => item.name?.trim())
+    .map((item) => ({
+      name: item.name?.trim() ?? '',
+      proficiency: item.proficiency ?? 'conversational',
+    }));
   return {
     id: candidate._id.toString(),
     name: user?.name ?? '',
     email: user?.email ?? '',
     phone: user?.phone ?? '',
     avatar: user?.avatar ?? '',
+    photoUrl: candidate.profilePhoto || user?.avatar || null,
     headline: candidate.headline ?? '',
     currentJobTitle: candidate.currentJobTitle ?? '',
     currentLocation: candidate.currentLocation ?? '',
@@ -404,9 +413,17 @@ async function loadEmployerCandidateView(candidateId: mongoose.Types.ObjectId) {
     voiceIntroUrl: ((candidate as { voiceIntro?: string }).voiceIntro ?? '').trim() || null,
     portfolio: candidate.portfolio ?? '',
     expectedSalary: candidate.expectedSalary ?? null,
+    currentSalary: candidate.currentSalary ?? null,
     noticePeriod: candidate.noticePeriod ?? 0,
     availableFrom: candidate.availableFrom ?? null,
+    gender: candidate.gender ?? null,
+    dateOfBirth: dob ? new Date(dob).toISOString() : null,
+    age: ageFromDob(dob),
+    languages: languageDetails.map((item) => item.name),
+    languageDetails,
+    preferredLocations: candidate.preferredLocations ?? [],
     updatedAt: candidate.updatedAt ? new Date(candidate.updatedAt).toISOString() : null,
+    lastActiveAt: candidate.updatedAt ? new Date(candidate.updatedAt).toISOString() : null,
     latitude: typeof candidate.latitude === 'number' ? candidate.latitude : null,
     longitude: typeof candidate.longitude === 'number' ? candidate.longitude : null,
   };

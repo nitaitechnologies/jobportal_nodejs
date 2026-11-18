@@ -95,7 +95,8 @@ export function mapSafeCandidateProfile(candidate: CandidateDoc) {
   };
 }
 
-function ageFromDob(dob: Date | null | undefined): number | null {
+/** Public age helper for employer cards / applications (DOB → years). */
+export function ageFromDob(dob: Date | string | null | undefined): number | null {
   if (!dob) return null;
   const birth = dob instanceof Date ? dob : new Date(dob);
   if (Number.isNaN(birth.getTime())) return null;

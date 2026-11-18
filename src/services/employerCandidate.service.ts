@@ -16,6 +16,7 @@ import { noticeDaysUntil } from '../utils/availability';
 import { buildCandidateEducationFilter } from '../utils/jobSearchQuery';
 import { haversineKm } from '../utils/geo';
 import { parseMediaRef } from '../utils/mediaMapper';
+import { ageFromDob } from '../utils/candidateProfileMapper';
 import { scoreJobMatch, type JobMatchSource, type MatchBreakdown } from '../utils/matchScore';
 import { countSimilarJobApplications } from '../utils/similarJobApplications';
 import {
@@ -94,6 +95,8 @@ type CandidateCardSource = {
   workExperience?: Array<{ jobTitle?: string; company?: string }>;
   languages?: Array<{ name?: string; proficiency?: string }>;
   gender?: string | null;
+  dateOfBirth?: Date | string | null;
+  currentSalary?: number | null;
   updatedAt?: Date;
   openToWork?: boolean;
   preferredJobTypes?: string[];
@@ -313,7 +316,13 @@ function toCard(input: {
         proficiency: item.proficiency ?? 'conversational',
       })),
     gender: candidate.gender ?? '',
+    dateOfBirth: candidate.dateOfBirth
+      ? new Date(candidate.dateOfBirth).toISOString()
+      : null,
+    age: ageFromDob(candidate.dateOfBirth ?? null),
+    currentSalary: candidate.currentSalary ?? null,
     updatedAt: candidate.updatedAt ? new Date(candidate.updatedAt).toISOString() : null,
+    lastActiveAt: candidate.updatedAt ? new Date(candidate.updatedAt).toISOString() : null,
     hasResume: hasStoredResume(resumeValue),
     hasVideoResume: hasStoredVideoResume(videoResumeValue),
     hasVoiceIntro: Boolean(((candidate as { voiceIntro?: string }).voiceIntro ?? '').trim()),

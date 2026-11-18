@@ -14,7 +14,6 @@ import {
 } from '../validators/candidateProfile.validator';
 
 const FORBIDDEN_PROFILE_FIELDS = [
-  'email',
   'role',
   'password',
   'passwordHash',

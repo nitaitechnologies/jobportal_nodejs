@@ -205,7 +205,8 @@ export async function seedCandidates(ctx: SeedContext): Promise<void> {
         ? `Fictional demo candidate specializing in ${profile.title.toLowerCase()} opportunities across India.`
         : '',
       profilePhoto: includeAvatar ? (user.avatar ?? '') : '',
-      dateOfBirth: includeBasic ? new Date(1992 + (i % 10), i % 12, 1 + (i % 27)) : undefined,
+      // Always seed DOB + email (user.email above) so onboarding Basic Details shows real values.
+      dateOfBirth: new Date(1992 + (i % 10), i % 12, 1 + (i % 27)),
       gender: (i % 2 === 0 ? 'male' : 'female') as 'male' | 'female',
       currentLocation: includeBasic ? (city.displayName ?? city.name) : '',
       preferredLocations: includePreferences

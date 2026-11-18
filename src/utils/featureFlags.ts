@@ -55,7 +55,8 @@ export function aiBlockReason(input: {
 
 /** Product flags for /me. Clients hide AI actions when a flag is false. */
 export async function getFeatureFlags(): Promise<FeatureFlags> {
-  const hasOpenAiKey = Boolean(env.openaiApiKey);
+  // Local/dev: AI_FEATURES_FORCE_ON lets /me expose AI chrome without a key.
+  const hasOpenAiKey = Boolean(env.openaiApiKey) || env.aiFeaturesForceOn;
   const adminOn = new Map<string, boolean>();
 
   await Promise.all(

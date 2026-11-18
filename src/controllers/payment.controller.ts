@@ -112,14 +112,17 @@ export class PaymentController {
     try {
       const employer = requireEmployer(req);
       const action = typeof req.body?.action === 'string' ? req.body.action : '';
-      if (action !== 'database_export') {
+      if (action !== 'database_export' && action !== 'interview_export') {
         throw new AppError('Unsupported wallet action', HTTP_STATUS.BAD_REQUEST);
       }
       const balance = await walletService.debit({
         companyId: employer.companyId,
         credits: 10,
         type: 'spend_export',
-        description: 'Database candidate export',
+        description:
+          action === 'interview_export'
+            ? 'Interview candidates Excel export'
+            : 'Database candidate export',
         metadata: { action },
       });
       sendSuccess(
