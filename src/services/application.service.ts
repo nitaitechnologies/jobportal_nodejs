@@ -400,6 +400,7 @@ async function loadEmployerCandidateView(candidateId: mongoose.Types.ObjectId) {
     avatar: user?.avatar ?? '',
     photoUrl: candidate.profilePhoto || user?.avatar || null,
     headline: candidate.headline ?? '',
+    bio: candidate.bio ?? '',
     currentJobTitle: candidate.currentJobTitle ?? '',
     currentLocation: candidate.currentLocation ?? '',
     totalExperience: candidate.totalExperience ?? 0,
