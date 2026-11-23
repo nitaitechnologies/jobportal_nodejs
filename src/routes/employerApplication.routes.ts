@@ -19,6 +19,7 @@ import {
   validateApplicationNoteIdParam,
   validateApplicationNotesUpdate,
   validateApplicationStatusUpdate,
+  validateEmployerSourceApplication,
   validateEmployerApplicationExportQuery,
   validateEmployerApplicationQuery,
   validateEmployerApplicationStatsQuery,
@@ -62,6 +63,15 @@ employerApplicationRouter.post(
   validateApplicationBulkMessage,
   (req, res, next) => {
     void applicationController.bulkMessage(req, res, next);
+  },
+);
+
+
+employerApplicationRouter.post(
+  '/',
+  validateEmployerSourceApplication,
+  (req, res, next) => {
+    void applicationController.sourceCandidate(req, res, next);
   },
 );
 

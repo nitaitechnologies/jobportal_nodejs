@@ -13,6 +13,7 @@ import {
   applicationNoteIdParamSchema,
   applicationNotesUpdateSchema,
   applicationStatusUpdateSchema,
+  employerSourceApplicationSchema,
   candidateApplicationQuerySchema,
   employerApplicationExportQuerySchema,
   employerApplicationQuerySchema,
@@ -239,5 +240,22 @@ export function validateEmployerApplicationExportQuery(
     return;
   }
   (req as Request & { validatedQuery?: unknown }).validatedQuery = data;
+  next();
+}
+
+export function validateEmployerSourceApplication(
+  req: Request,
+  _res: Response,
+  next: NextFunction,
+): void {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+    next(new AppError('Invalid request body', HTTP_STATUS.BAD_REQUEST));
+    return;
+  }
+  const data = validateWithSchema(employerSourceApplicationSchema, req.body, next);
+  if (!data) {
+    return;
+  }
+  req.body = data;
   next();
 }

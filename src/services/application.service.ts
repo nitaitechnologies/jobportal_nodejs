@@ -50,6 +50,7 @@ import type {
   EmployerApplicationExportQuery,
   EmployerApplicationQuery,
   EmployerApplicationStatsQuery,
+  EmployerSourceApplicationInput,
 } from '../validators/application.validator';
 import { chatService } from './chat.service';
 
@@ -1258,6 +1259,157 @@ export class ApplicationService {
         match: job && candidateView ? matchFor(job, candidateView) : null,
       }),
     };
+  }
+
+
+  /**
+   * Source an unlocked/database candidate into Applicants for a job.
+   * Creates the application (source=database) then advances to the requested stage.
+   */
+  async sourceCandidate(
+    employer: AuthenticatedEmployer,
+    input: EmployerSourceApplicationInput,
+  ) {
+    const targetStatus = (input.status || 'shortlisted') as ApplicationStatus;
+    if (targetStatus === 'applied' || targetStatus === 'withdrawn') {
+      throw new AppError('Invalid target status', HTTP_STATUS.BAD_REQUEST);
+    }
+
+    const job = await Job.findOne({
+      _id: input.jobId,
+      companyId: employer.companyId,
+      deletedAt: null,
+    });
+    if (!job) {
+      throw new AppError('Job not found', HTTP_STATUS.NOT_FOUND);
+    }
+
+    const candidate = await Candidate.findById(input.candidateId).select('_id resume videoResume voiceIntro');
+    if (!candidate) {
+      throw new AppError('Candidate not found', HTTP_STATUS.NOT_FOUND);
+    }
+
+    let application = await Application.findOne({
+      candidateId: candidate._id,
+      jobId: job._id,
+    });
+
+    if (!application) {
+      try {
+        application = await Application.create({
+          candidateId: candidate._id,
+          jobId: job._id,
+          employerId: employer.employerId,
+          companyId: employer.companyId,
+          resume: candidate.resume || '',
+          videoResume: candidate.videoResume || '',
+          voiceIntro: (candidate as { voiceIntro?: string }).voiceIntro || '',
+          coverLetter: '',
+          answers: [],
+          status: 'applied',
+          appliedAt: new Date(),
+          notes: '',
+          source: 'database',
+        });
+        await Job.updateOne({ _id: job._id }, { $inc: { applicationsCount: 1 } });
+      } catch (error) {
+        if (isDuplicateKeyError(error)) {
+          application = await Application.findOne({
+            candidateId: candidate._id,
+            jobId: job._id,
+          });
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (!application) {
+      throw new AppError('Could not create application', HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    }
+
+    // Reactivate withdrawn/rejected so employer can reconsider in ATS.
+    if (
+      application.status === 'withdrawn' ||
+      (application.status === 'rejected' && targetStatus !== 'rejected')
+    ) {
+      const wasWithdrawn = application.status === 'withdrawn';
+      application.status = 'applied';
+      application.appliedAt = new Date();
+      application.source = application.source || 'database';
+      application.set('viewedAt', undefined);
+      application.set('shortlistedAt', undefined);
+      application.set('interviewAt', undefined);
+      application.set('rejectedAt', undefined);
+      application.set('hiredAt', undefined);
+      const actorName = await resolveEmployerActorName(employer);
+      pushStatusHistory(application as never, wasWithdrawn ? 'withdrawn' : 'rejected', 'applied', {
+        userId: employer.userId,
+        name: actorName,
+      });
+      await application.save();
+      if (wasWithdrawn) {
+        await Job.updateOne({ _id: job._id }, { $inc: { applicationsCount: 1 } });
+      }
+    }
+
+    /** Next hop toward target using allowed employer transitions (BFS). */
+    const nextStepToward = (
+      from: ApplicationStatus,
+      target: ApplicationStatus,
+    ): ApplicationStatus | null => {
+      if (from === target) return null;
+      if (canEmployerTransition(from, target)) return target;
+      const queue: ApplicationStatus[] = [from];
+      const seen = new Set<ApplicationStatus>([from]);
+      const parent = new Map<ApplicationStatus, ApplicationStatus | null>([[from, null]]);
+      while (queue.length) {
+        const cur = queue.shift()!;
+        const edges: ApplicationStatus[] =
+          cur === 'applied'
+            ? ['viewed', 'shortlisted', 'rejected']
+            : cur === 'viewed'
+              ? ['shortlisted', 'rejected']
+              : cur === 'shortlisted'
+                ? ['interview', 'hired', 'rejected']
+                : cur === 'interview'
+                  ? ['hired', 'rejected']
+                  : [];
+        for (const edge of edges) {
+          if (seen.has(edge)) continue;
+          seen.add(edge);
+          parent.set(edge, cur);
+          if (edge === target) {
+            // Reconstruct first hop from `from`.
+            let step: ApplicationStatus = edge;
+            let prev = parent.get(step) ?? null;
+            while (prev && prev !== from) {
+              step = prev;
+              prev = parent.get(step) ?? null;
+            }
+            return step;
+          }
+          queue.push(edge);
+        }
+      }
+      return null;
+    };
+
+    let appId = application._id.toString();
+    for (let guard = 0; guard < 6; guard += 1) {
+      const current = await Application.findById(appId).select('status');
+      if (!current) {
+        throw new AppError('Application not found', HTTP_STATUS.NOT_FOUND);
+      }
+      const from = current.status as ApplicationStatus;
+      if (from === targetStatus) break;
+      if (from === 'hired' || from === 'rejected' || from === 'withdrawn') break;
+      const step = nextStepToward(from, targetStatus);
+      if (!step || !canEmployerTransition(from, step)) break;
+      await this.updateStatus(employer, appId, { status: step });
+    }
+
+    return this.getEmployerById(employer, appId);
   }
 
   async updateStatus(

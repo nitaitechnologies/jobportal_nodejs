@@ -14,6 +14,7 @@ import type {
   EmployerApplicationExportQuery,
   EmployerApplicationQuery,
   EmployerApplicationStatsQuery,
+  EmployerSourceApplicationInput,
 } from '../validators/application.validator';
 
 type RequestWithValidatedQuery = Request & {
@@ -114,6 +115,18 @@ export class ApplicationController {
     }
   }
 
+
+  async sourceCandidate(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await applicationService.sourceCandidate(
+        requireEmployerContext(req),
+        req.body as EmployerSourceApplicationInput,
+      );
+      sendSuccess(res, data, 'Candidate added to applicants', HTTP_STATUS.CREATED);
+    } catch (error) {
+      next(error);
+    }
+  }
   async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const id = typeof req.params.id === 'string' ? req.params.id : '';

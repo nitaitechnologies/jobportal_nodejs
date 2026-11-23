@@ -45,6 +45,24 @@ export const applicationStatusUpdateSchema = z
     }
   });
 
+/** Employer sources a database/unlocked candidate into the Applicants pipeline. */
+export const employerSourceApplicationSchema = z
+  .object({
+    candidateId: objectIdSchema,
+    jobId: objectIdSchema,
+    status: z.enum(APPLICATION_STATUSES).optional().default('shortlisted'),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.status === 'applied' || value.status === 'withdrawn') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['status'],
+        message: 'Use a pipeline stage such as shortlisted, interview, hired, or rejected',
+      });
+    }
+  });
+
 export const applicationNotesUpdateSchema = z
   .object({
     text: z.string().trim().min(1).max(5000),
@@ -130,6 +148,7 @@ export const jobIdParamSchema = z.object({
 
 export type ApplicationApplyInput = z.infer<typeof applicationApplySchema>;
 export type ApplicationStatusUpdateInput = z.infer<typeof applicationStatusUpdateSchema>;
+export type EmployerSourceApplicationInput = z.infer<typeof employerSourceApplicationSchema>;
 export type ApplicationNotesUpdateInput = z.infer<typeof applicationNotesUpdateSchema>;
 export type ApplicationInternalRatingInput = z.infer<typeof applicationInternalRatingSchema>;
 export type ApplicationBulkStatusInput = z.infer<typeof applicationBulkStatusSchema>;
