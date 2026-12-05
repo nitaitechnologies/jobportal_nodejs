@@ -62,6 +62,12 @@ export interface JobLike {
   status?: string;
   featured?: boolean | null;
   urgent?: boolean | null;
+  campusHiring?: boolean | null;
+  campusHiringDetails?: {
+    freshGraduatesOnly?: boolean | null;
+    maxYearsSinceGraduation?: string | null;
+    startType?: 'internship' | 'full-time' | 'part-time' | 'contract' | null;
+  } | null;
   featuredAt?: Date | null;
   boostBaseline?: {
     views?: number | null;
@@ -117,6 +123,21 @@ function mapLocation(location?: JobLocationLike | null) {
     placeId: location.placeId ?? '',
     latitude: typeof location.latitude === 'number' ? location.latitude : null,
     longitude: typeof location.longitude === 'number' ? location.longitude : null,
+  };
+}
+
+function mapCampusHiringDetails(job: JobLike) {
+  if (!job.campusHiring) return null;
+  const details = job.campusHiringDetails;
+  const freshGraduatesOnly =
+    typeof details?.freshGraduatesOnly === 'boolean' ? details.freshGraduatesOnly : null;
+  const maxYearsSinceGraduation =
+    freshGraduatesOnly === true && details?.maxYearsSinceGraduation?.trim()
+      ? details.maxYearsSinceGraduation.trim()
+      : '';
+  return {
+    freshGraduatesOnly,
+    maxYearsSinceGraduation: maxYearsSinceGraduation || null,
   };
 }
 
@@ -176,6 +197,8 @@ function mapCoreJob(
     status: job.status,
     featured: Boolean(job.featured),
     urgent: Boolean(job.urgent),
+    campusHiring: Boolean(job.campusHiring),
+    campusHiringDetails: mapCampusHiringDetails(job),
     featuredAt: job.featuredAt ?? null,
     boostNotifySentAt: job.boostNotifySentAt ?? null,
     boostNotifyCount: job.boostNotifyCount ?? 0,
@@ -263,6 +286,8 @@ export function mapPublicJob(
     applicationMethod: core.applicationMethod,
     featured: core.featured,
     urgent: core.urgent,
+    campusHiring: core.campusHiring,
+    campusHiringDetails: core.campusHiringDetails,
     distanceKm: extras?.distanceKm ?? null,
     views: core.views,
     applicationsCount: core.applicationsCount,
@@ -358,6 +383,8 @@ export function mapPublicJobSummary(
     openings: job.openings ?? 1,
     featured: Boolean(job.featured),
     urgent: Boolean(job.urgent),
+    campusHiring: Boolean(job.campusHiring),
+    campusHiringDetails: mapCampusHiringDetails(job),
     distanceKm: extras?.distanceKm ?? null,
     applicationsCount,
     applicantCount: applicationsCount,

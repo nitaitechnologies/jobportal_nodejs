@@ -169,6 +169,18 @@ const jobSchema = new Schema(
     },
     featured: { type: Boolean, default: false },
     urgent: { type: Boolean, default: false },
+    /** Employer marked this job for campus / college hiring. */
+    campusHiring: { type: Boolean, default: false },
+    /** Campus hiring eligibility details configured by employer. */
+    campusHiringDetails: {
+      freshGraduatesOnly: { type: Boolean, default: null },
+      maxYearsSinceGraduation: { type: String, trim: true, default: '', maxlength: 32 },
+      startType: {
+        type: String,
+        enum: ['internship', 'full-time', 'part-time', 'contract', null],
+        default: null,
+      },
+    },
     /** When featured/boost was last turned on (sheet 314–320). */
     featuredAt: { type: Date, default: null },
     /** Snapshot of metrics at featuredAt for boost performance (320). */
@@ -247,6 +259,7 @@ jobSchema.index(
 );
 jobSchema.index({ status: 1, deletedAt: 1, publishedAt: -1 });
 jobSchema.index({ status: 1, featured: 1, urgent: 1, publishedAt: -1 });
+jobSchema.index({ campusHiring: 1, status: 1, publishedAt: -1 });
 
 export type IJob = InferSchemaType<typeof jobSchema>;
 export type JobModel = Model<IJob>;

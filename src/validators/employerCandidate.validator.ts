@@ -41,11 +41,16 @@ export const employerCandidateSearchFiltersSchema = z
     expectedSalaryMin: z.coerce.number().min(0).optional(),
     expectedSalaryMax: z.coerce.number().min(0).optional(),
     jobType: z.enum(CANDIDATE_JOB_TYPES).optional(),
+    gender: z.enum(["male", "female"]).optional(),
     workMode: z.enum(WORK_MODES).optional(),
     availableBy: z.string().trim().optional(),
     noticePeriodMax: z.coerce.number().min(0).max(365).optional(),
     language: z.string().trim().max(60).optional(),
     isFresher: optionalBooleanQuery,
+    /** Campus search: true = current students, false = everyone except students. */
+    student: optionalBooleanQuery,
+    /** Include current students plus people inside the experience window. */
+    includeStudents: optionalBooleanQuery,
     openToWork: optionalBooleanQuery,
     jobId: objectIdSchema.optional(),
   })

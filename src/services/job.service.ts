@@ -116,6 +116,12 @@ type JobDocument = mongoose.Document & {
   status: JobStatus;
   featured?: boolean;
   urgent?: boolean;
+  campusHiring?: boolean;
+  campusHiringDetails?: {
+    freshGraduatesOnly?: boolean | null;
+    maxYearsSinceGraduation?: string;
+    startType?: 'internship' | 'full-time' | 'part-time' | 'contract' | null;
+  };
   featuredAt?: Date | null;
   boostBaseline?: {
     views?: number;
@@ -657,6 +663,36 @@ function applyEditableFields(
   if ('urgent' in input && input.urgent !== undefined) {
     job.urgent = input.urgent;
   }
+  if ('campusHiring' in input && input.campusHiring !== undefined) {
+    job.campusHiring = input.campusHiring;
+    if (!input.campusHiring && !('campusHiringDetails' in input)) {
+      job.campusHiringDetails = {
+        freshGraduatesOnly: null,
+        maxYearsSinceGraduation: '',
+        startType: null,
+      };
+    }
+  }
+  if ('campusHiringDetails' in input && input.campusHiringDetails !== undefined) {
+    if (input.campusHiringDetails === null) {
+      job.campusHiringDetails = {
+        freshGraduatesOnly: null,
+        maxYearsSinceGraduation: '',
+        startType: null,
+      };
+    } else {
+      const freshOnly =
+        input.campusHiringDetails.freshGraduatesOnly === undefined
+          ? (job.campusHiringDetails?.freshGraduatesOnly ?? null)
+          : input.campusHiringDetails.freshGraduatesOnly;
+      job.campusHiringDetails = {
+        freshGraduatesOnly: freshOnly,
+        maxYearsSinceGraduation:
+          freshOnly === true ? (input.campusHiringDetails.maxYearsSinceGraduation ?? '') : '',
+        startType: input.campusHiringDetails.startType ?? null,
+      };
+    }
+  }
   if ('applicationMethod' in input && input.applicationMethod !== undefined) {
     job.applicationMethod = input.applicationMethod;
   }
@@ -987,6 +1023,21 @@ export class JobService {
       status: 'draft',
       featured: false,
       urgent: input.urgent ?? false,
+      campusHiring: input.campusHiring ?? false,
+      campusHiringDetails: input.campusHiring
+        ? {
+            freshGraduatesOnly: input.campusHiringDetails?.freshGraduatesOnly ?? null,
+            maxYearsSinceGraduation:
+              input.campusHiringDetails?.freshGraduatesOnly === true
+                ? (input.campusHiringDetails?.maxYearsSinceGraduation ?? '')
+                : '',
+            startType: input.campusHiringDetails?.startType ?? null,
+          }
+        : {
+            freshGraduatesOnly: null,
+            maxYearsSinceGraduation: '',
+            startType: null,
+          },
       views: 0,
       applicationsCount: 0,
     })) as JobDocument;
@@ -1963,6 +2014,7 @@ export class JobService {
       buildSalaryOverlapFilter(query.salaryMin, query.salaryMax),
       query.featured === undefined ? null : { featured: query.featured },
       query.urgent === undefined ? null : { urgent: query.urgent },
+      query.campusHiring === undefined ? null : { campusHiring: query.campusHiring },
       buildEducationFilter(educationLevels),
       buildSkillsFilter(query.skills),
       buildPostedWithinFilter(query.postedWithinDays, now),

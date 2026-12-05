@@ -88,6 +88,17 @@ const screeningAutoFilterSchema = z
   })
   .strict();
 
+const campusHiringDetailsSchema = z
+  .object({
+    freshGraduatesOnly: z.boolean().nullable().optional(),
+    maxYearsSinceGraduation: z
+      .enum(['', '0', '1', '2', '3', 'any'])
+      .optional()
+      .default(''),
+    startType: z.enum(['internship', 'full-time', 'part-time', 'contract']).nullable().optional(),
+  })
+  .strict();
+
 export const jobCreateSchema = z
   .object({
     title: z.string().trim().min(3).max(200),
@@ -119,6 +130,8 @@ export const jobCreateSchema = z
     deadline: deadlineSchema.optional(),
     applicationMethod: z.enum(APPLICATION_METHODS).optional().default('platform'),
     urgent: z.boolean().optional().default(false),
+    campusHiring: z.boolean().optional().default(false),
+    campusHiringDetails: campusHiringDetailsSchema.optional(),
     screeningQuestions: z.array(screeningQuestionSchema).max(20).optional().default([]),
     screeningAutoFilter: screeningAutoFilterSchema.optional(),
   })
@@ -154,6 +167,8 @@ export const jobUpdateSchema = z
     deadline: deadlineSchema.nullable().optional(),
     applicationMethod: z.enum(APPLICATION_METHODS).optional(),
     urgent: z.boolean().optional(),
+    campusHiring: z.boolean().optional(),
+    campusHiringDetails: campusHiringDetailsSchema.nullable().optional(),
     screeningQuestions: z.array(screeningQuestionSchema).max(20).optional(),
     screeningAutoFilter: screeningAutoFilterSchema.optional(),
   })
@@ -205,6 +220,7 @@ export const publicJobQuerySchema = z
     salaryMax: z.coerce.number().min(0).max(100000000).optional(),
     featured: booleanQuerySchema,
     urgent: booleanQuerySchema,
+    campusHiring: booleanQuerySchema,
     verified: booleanQuerySchema,
     easyApply: booleanQuerySchema,
     /**

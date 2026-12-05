@@ -56,11 +56,14 @@ export type EmployerCandidateQuery = {
   expectedSalaryMin?: number;
   expectedSalaryMax?: number;
   jobType?: string;
+  gender?: "male" | "female";
   workMode?: string;
   availableBy?: string;
   noticePeriodMax?: number;
   language?: string;
   isFresher?: boolean;
+  student?: boolean;
+  includeStudents?: boolean;
   openToWork?: boolean;
   jobId?: string;
   page: number;
@@ -100,6 +103,8 @@ type CandidateCardSource = {
   updatedAt?: Date;
   openToWork?: boolean;
   preferredJobTypes?: string[];
+  preferredRoles?: string[];
+  preferredCategories?: string[];
   preferredWorkModes?: string[];
   certifications?: Array<{ name?: string; issuer?: string }>;
   resume?: string;
@@ -198,15 +203,22 @@ function buildListFilter(query: EmployerCandidateQuery): Record<string, unknown>
     filter.currentLocation = new RegExp(escapeRegex(locationNeedle), 'i');
   }
 
-  if (query.experienceMin !== undefined || query.experienceMax !== undefined) {
-    const range: Record<string, number> = {};
-    if (query.experienceMin !== undefined) range.$gte = query.experienceMin;
-    if (query.experienceMax !== undefined) range.$lte = query.experienceMax;
-    filter.totalExperience = range;
-  }
+  const experienceRange: Record<string, number> = {};
+  if (query.experienceMin !== undefined) experienceRange.$gte = query.experienceMin;
+  if (query.experienceMax !== undefined) experienceRange.$lte = query.experienceMax;
 
-  if (query.isFresher === true) {
-    filter.totalExperience = { $lte: 0 };
+  if (query.includeStudents) {
+    const graduated: Record<string, unknown> = { employmentStatus: { $ne: 'student' } };
+    if (Object.keys(experienceRange).length) graduated.totalExperience = experienceRange;
+    filter.$and = [
+      ...(Array.isArray(filter.$and) ? filter.$and : []),
+      { $or: [{ employmentStatus: 'student' }, graduated] },
+    ];
+  } else {
+    if (Object.keys(experienceRange).length) filter.totalExperience = experienceRange;
+    if (query.isFresher === true) filter.totalExperience = { $lte: 0 };
+    if (query.student === true) filter.employmentStatus = 'student';
+    else if (query.student === false) filter.employmentStatus = { $ne: 'student' };
   }
 
   const educationLevels = Array.isArray(query.education)
@@ -236,6 +248,10 @@ function buildListFilter(query: EmployerCandidateQuery): Record<string, unknown>
 
   if (query.jobType) {
     filter.preferredJobTypes = query.jobType;
+  }
+
+  if (query.gender) {
+    filter.gender = query.gender;
   }
 
   if (query.workMode) {
@@ -345,6 +361,10 @@ function toCard(input: {
       jobTitle: item.jobTitle ?? '',
       company: item.company ?? '',
     })),
+    preferredRoles: (candidate.preferredRoles ?? []).map((item) => item.trim()).filter(Boolean),
+    preferredCategories: (candidate.preferredCategories ?? [])
+      .map((item) => item.trim())
+      .filter(Boolean),
     ...(input.distanceKm !== undefined ? { distanceKm: input.distanceKm } : {}),
   };
 
