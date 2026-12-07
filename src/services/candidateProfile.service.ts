@@ -64,6 +64,25 @@ function findSubdocById<T extends { _id?: { toString(): string } }>(
 }
 
 export class CandidateProfileService {
+  async activateDemoBoost(userId: string, months: number, planName: string) {
+    const { candidate } = await loadOwnedProfile(userId);
+    const span = Math.max(1, Math.min(24, Math.round(months || 1)));
+    const until = new Date();
+    const current = candidate.get('profileBoostUntil') as Date | null | undefined;
+    const start =
+      current && new Date(current).getTime() > Date.now() ? new Date(current) : until;
+    start.setDate(start.getDate() + span * 30);
+    candidate.set('profileBoostUntil', start);
+    candidate.set('profileBoostPlan', planName.slice(0, 120));
+    await candidate.save();
+    return {
+      boosted: true,
+      profileBoostUntil: start.toISOString(),
+      planName,
+      months: span,
+    };
+  }
+
   async getOwnProfile(userId: string) {
     const { user, candidate } = await loadOwnedProfile(userId);
     const previous = candidate.profileCompletion ?? 0;

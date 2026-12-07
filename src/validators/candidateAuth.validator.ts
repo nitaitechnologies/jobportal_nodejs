@@ -86,14 +86,25 @@ export const candidateRegisterSchema = z.object({
 export const candidateLoginSchema = z.object({
   email: z
     .union([z.string(), z.undefined(), z.null()])
+    .optional()
     .transform((value) => (typeof value === 'string' ? value.trim().toLowerCase() : ''))
     .superRefine((value, ctx) => {
-      if (!value) {
-        ctx.addIssue({ code: 'custom', message: 'Email is required' });
-        return;
-      }
+      if (!value) return;
       if (!z.string().email().safeParse(value).success) {
         ctx.addIssue({ code: 'custom', message: 'Invalid email format' });
+      }
+    }),
+  phone: z
+    .union([z.string(), z.undefined(), z.null()])
+    .optional()
+    .transform((value) => (typeof value === 'string' ? normalizePhone(value) : ''))
+    .superRefine((value, ctx) => {
+      if (!value) return;
+      if (!isValidPhone(value)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Phone must be a valid 10-digit mobile number',
+        });
       }
     }),
   password: z
@@ -117,6 +128,14 @@ export const candidateLoginSchema = z.object({
         });
       }
     }),
+}).superRefine((value, ctx) => {
+  if (!value.email && !value.phone) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['email'],
+      message: 'Email or phone is required',
+    });
+  }
 });
 
 const phoneField = z
@@ -134,6 +153,14 @@ const phoneField = z
       });
     }
   });
+
+export const candidatePhoneStatusSchema = z.object({
+  phone: phoneField,
+});
+
+export const candidateSetPasswordSchema = z.object({
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+});
 
 export const candidateOtpSendSchema = z.object({
   phone: phoneField,
@@ -290,6 +317,8 @@ export const candidateAccountDeleteSchema = z.object({
 
 export type CandidateRegisterInput = z.infer<typeof candidateRegisterSchema>;
 export type CandidateLoginInput = z.infer<typeof candidateLoginSchema>;
+export type CandidatePhoneStatusInput = z.infer<typeof candidatePhoneStatusSchema>;
+export type CandidateSetPasswordInput = z.infer<typeof candidateSetPasswordSchema>;
 export type CandidateOtpSendInput = z.infer<typeof candidateOtpSendSchema>;
 export type CandidateOtpVerifyInput = z.infer<typeof candidateOtpVerifySchema>;
 export type CandidatePasswordForgotInput = z.infer<typeof candidatePasswordForgotSchema>;

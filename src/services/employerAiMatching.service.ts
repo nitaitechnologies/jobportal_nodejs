@@ -200,11 +200,19 @@ export class EmployerAiMatchingService {
             totalExperience: candidate.totalExperience ?? 0,
             skills: (candidate.skills ?? []).slice(0, 12),
             openToWork: candidate.openToWork !== false,
+            profileBoosted: Boolean(
+              candidate.profileBoostUntil &&
+                new Date(candidate.profileBoostUntil).getTime() > Date.now(),
+            ),
             match: serializeMatch(match),
           },
         ];
       })
-      .sort((a, b) => b.match.matchPercentage - a.match.matchPercentage)
+      .sort(
+        (a, b) =>
+          Number(Boolean(b.profileBoosted)) - Number(Boolean(a.profileBoosted)) ||
+          b.match.matchPercentage - a.match.matchPercentage,
+      )
       .slice(0, limit)
       .map((row, index) => ({ ...row, rank: index + 1 }));
 

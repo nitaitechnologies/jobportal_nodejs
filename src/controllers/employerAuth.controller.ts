@@ -7,6 +7,10 @@ import { sendSuccess } from '../utils/apiResponse';
 import type {
   EmployerLoginInput,
   EmployerLoginOtpSendInput,
+  EmployerPhoneStatusInput,
+  EmployerPasswordForgotInput,
+  EmployerPasswordResetInput,
+  EmployerSetPasswordInput,
   EmployerLoginOtpVerifyInput,
   EmployerOtpSendInput,
   EmployerRegisterInput,
@@ -42,6 +46,51 @@ export class EmployerAuthController {
         deviceMeta(req),
       );
       sendSuccess(res, result, 'Employer login successful');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async forgotPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await employerAuthService.forgotPassword(
+        req.body as EmployerPasswordForgotInput,
+      );
+      sendSuccess(res, result, 'Password reset email sent');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resetPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await employerAuthService.resetPassword(
+        req.body as EmployerPasswordResetInput,
+        deviceMeta(req),
+      );
+      sendSuccess(res, result, 'Password updated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.auth) {
+        throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
+      }
+      const { password } = req.body as EmployerSetPasswordInput;
+      const result = await employerAuthService.setChosenPassword(req.auth.userId, password);
+      sendSuccess(res, result, 'Password saved');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async phoneStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await employerAuthService.phoneStatus(req.body as EmployerPhoneStatusInput);
+      sendSuccess(res, result, 'Phone status fetched');
     } catch (error) {
       next(error);
     }

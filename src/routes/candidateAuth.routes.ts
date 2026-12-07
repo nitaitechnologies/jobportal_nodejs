@@ -9,6 +9,8 @@ import {
   candidateAccountDeleteSchema,
   candidateLoginSchema,
   candidateOtpSendSchema,
+  candidatePhoneStatusSchema,
+  candidateSetPasswordSchema,
   candidateOtpVerifySchema,
   candidatePasswordForgotSchema,
   candidatePasswordResetSchema,
@@ -32,6 +34,27 @@ candidateAuthRouter.post(
   validateBody(candidateLoginSchema),
   (req, res, next) => {
     void candidateAuthController.login(req, res, next);
+  },
+);
+
+candidateAuthRouter.post(
+  '/phone-status',
+  authRateLimiter,
+  validateBody(candidatePhoneStatusSchema),
+  (req, res, next) => {
+    void candidateAuthController.phoneStatus(req, res, next);
+  },
+);
+
+candidateAuthRouter.post(
+  '/password/set',
+  authenticate,
+  requireRole('candidate'),
+  requireCandidate,
+  authRateLimiter,
+  validateBody(candidateSetPasswordSchema),
+  (req, res, next) => {
+    void candidateAuthController.setPassword(req, res, next);
   },
 );
 

@@ -129,14 +129,25 @@ export const employerRegisterSchema = z.object({
 export const employerLoginSchema = z.object({
   email: z
     .union([z.string(), z.undefined(), z.null()])
+    .optional()
     .transform((value) => (typeof value === 'string' ? value.trim().toLowerCase() : ''))
     .superRefine((value, ctx) => {
-      if (!value) {
-        ctx.addIssue({ code: 'custom', message: 'Email is required' });
-        return;
-      }
+      if (!value) return;
       if (!z.string().email().safeParse(value).success) {
         ctx.addIssue({ code: 'custom', message: 'Invalid email format' });
+      }
+    }),
+  phone: z
+    .union([z.string(), z.undefined(), z.null()])
+    .optional()
+    .transform((value) => (typeof value === 'string' ? normalizePhone(value) : ''))
+    .superRefine((value, ctx) => {
+      if (!value) return;
+      if (!isValidPhone(value)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Phone must be a valid 10-digit mobile number',
+        });
       }
     }),
   password: z
@@ -160,6 +171,14 @@ export const employerLoginSchema = z.object({
         });
       }
     }),
+}).superRefine((value, ctx) => {
+  if (!value.email && !value.phone) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['email'],
+      message: 'Email or phone is required',
+    });
+  }
 });
 
 const employerLoginPhone = z
@@ -180,6 +199,38 @@ const employerLoginPhone = z
 
 /** Public phone OTP sign-in. Separate from authenticated contact verification. */
 export const employerLoginOtpSendSchema = z
+  .object({
+    phone: employerLoginPhone,
+  })
+  .strict();
+
+export const employerPasswordForgotSchema = z
+  .object({
+    phone: employerLoginPhone,
+  })
+  .strict();
+
+export const employerSetPasswordSchema = z
+  .object({
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(128, 'Password must be at most 128 characters'),
+  })
+  .strict();
+
+export const employerPasswordResetSchema = z
+  .object({
+    token: z.string().trim().min(20).max(200),
+    password: z
+      .string()
+      .min(8, 'Password must be at least 8 characters')
+      .max(128, 'Password must be at most 128 characters'),
+  })
+  .strict();
+
+/** Lookup only — does not send an OTP. */
+export const employerPhoneStatusSchema = z
   .object({
     phone: employerLoginPhone,
   })
@@ -221,6 +272,10 @@ export const employerOtpVerifySchema = z
 export type EmployerRegisterInput = z.infer<typeof employerRegisterSchema>;
 export type EmployerLoginInput = z.infer<typeof employerLoginSchema>;
 export type EmployerLoginOtpSendInput = z.infer<typeof employerLoginOtpSendSchema>;
+export type EmployerPhoneStatusInput = z.infer<typeof employerPhoneStatusSchema>;
+export type EmployerPasswordForgotInput = z.infer<typeof employerPasswordForgotSchema>;
+export type EmployerPasswordResetInput = z.infer<typeof employerPasswordResetSchema>;
+export type EmployerSetPasswordInput = z.infer<typeof employerSetPasswordSchema>;
 export type EmployerLoginOtpVerifyInput = z.infer<typeof employerLoginOtpVerifySchema>;
 export type EmployerOtpSendInput = z.infer<typeof employerOtpSendSchema>;
 export type EmployerVerifyOtpInput = z.infer<typeof employerOtpVerifySchema>;

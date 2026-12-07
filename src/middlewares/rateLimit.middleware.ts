@@ -12,7 +12,7 @@ import { sendError } from '../utils/apiResponse';
  */
 export const authRateLimiter = rateLimit({
   windowMs: env.authRateLimitWindowMs,
-  max: env.authRateLimitMax,
+  max: env.isDevelopment ? 1000 : env.authRateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: undefined,

@@ -9,6 +9,10 @@ import { validateObjectIdParam } from '../middlewares/objectIdParam.middleware';
 import { validateBody } from '../middlewares/validate.middleware';
 import {
   employerLoginOtpSendSchema,
+  employerPhoneStatusSchema,
+  employerPasswordForgotSchema,
+  employerPasswordResetSchema,
+  employerSetPasswordSchema,
   employerLoginOtpVerifySchema,
   employerLoginSchema,
   employerOtpSendSchema,
@@ -34,6 +38,45 @@ employerAuthRouter.post(
   validateBody(employerLoginSchema),
   (req, res, next) => {
     void employerAuthController.login(req, res, next);
+  },
+);
+
+employerAuthRouter.post(
+  '/password/forgot',
+  authRateLimiter,
+  validateBody(employerPasswordForgotSchema),
+  (req, res, next) => {
+    void employerAuthController.forgotPassword(req, res, next);
+  },
+);
+
+employerAuthRouter.post(
+  '/password/reset',
+  authRateLimiter,
+  validateBody(employerPasswordResetSchema),
+  (req, res, next) => {
+    void employerAuthController.resetPassword(req, res, next);
+  },
+);
+
+employerAuthRouter.post(
+  '/password/set',
+  authenticate,
+  requireRole('employer'),
+  requireEmployer,
+  authRateLimiter,
+  validateBody(employerSetPasswordSchema),
+  (req, res, next) => {
+    void employerAuthController.setPassword(req, res, next);
+  },
+);
+
+employerAuthRouter.post(
+  '/login/phone-status',
+  authRateLimiter,
+  validateBody(employerPhoneStatusSchema),
+  (req, res, next) => {
+    void employerAuthController.phoneStatus(req, res, next);
   },
 );
 

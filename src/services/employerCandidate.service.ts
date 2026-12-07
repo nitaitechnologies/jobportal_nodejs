@@ -102,6 +102,7 @@ type CandidateCardSource = {
   currentSalary?: number | null;
   updatedAt?: Date;
   openToWork?: boolean;
+  profileBoostUntil?: Date | null;
   preferredJobTypes?: string[];
   preferredRoles?: string[];
   preferredCategories?: string[];
@@ -324,6 +325,9 @@ function toCard(input: {
     profileCompletion: candidate.profileCompletion ?? 0,
     employmentStatus: candidate.employmentStatus ?? 'looking',
     openToWork: candidate.openToWork !== false,
+    profileBoosted: Boolean(
+      candidate.profileBoostUntil && new Date(candidate.profileBoostUntil).getTime() > Date.now(),
+    ),
     languages: languageNames,
     languageDetails: (candidate.languages ?? [])
       .filter((item) => item.name?.trim())
@@ -601,12 +605,20 @@ export class EmployerCandidateService {
       ];
     });
 
+    const boostFirst = (a: { profileBoosted?: boolean }, b: { profileBoosted?: boolean }) =>
+      Number(Boolean(b.profileBoosted)) - Number(Boolean(a.profileBoosted));
     if (job) {
-      rows = rows.sort((a, b) => (b.match?.overall ?? 0) - (a.match?.overall ?? 0));
+      rows = rows.sort(
+        (a, b) => boostFirst(a, b) || (b.match?.overall ?? 0) - (a.match?.overall ?? 0),
+      );
     } else if (geoActive) {
       rows = rows.sort(
-        (a, b) => (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER),
+        (a, b) =>
+          boostFirst(a, b) ||
+          (a.distanceKm ?? Number.MAX_SAFE_INTEGER) - (b.distanceKm ?? Number.MAX_SAFE_INTEGER),
       );
+    } else {
+      rows = rows.sort(boostFirst);
     }
 
     const total = rows.length;

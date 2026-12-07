@@ -6,6 +6,8 @@ import { sendSuccess } from '../utils/apiResponse';
 import type {
   CandidateAccountDeleteInput,
   CandidateLoginInput,
+  CandidatePhoneStatusInput,
+  CandidateSetPasswordInput,
   CandidateOtpSendInput,
   CandidateOtpVerifyInput,
   CandidatePasswordForgotInput,
@@ -28,6 +30,29 @@ export class CandidateAuthController {
     try {
       const result = await candidateAuthService.login(req.body as CandidateLoginInput);
       sendSuccess(res, result, 'Candidate login successful');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async phoneStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { phone } = req.body as CandidatePhoneStatusInput;
+      const result = await candidateAuthService.phoneStatus(phone);
+      sendSuccess(res, result, 'Phone status fetched');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.auth) {
+        throw new AppError('Authentication required', HTTP_STATUS.UNAUTHORIZED);
+      }
+      const { password } = req.body as CandidateSetPasswordInput;
+      const result = await candidateAuthService.setChosenPassword(req.auth.userId, password);
+      sendSuccess(res, result, 'Password saved');
     } catch (error) {
       next(error);
     }

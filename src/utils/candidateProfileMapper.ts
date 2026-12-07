@@ -57,6 +57,11 @@ export function mapSafeCandidateProfile(candidate: CandidateDoc) {
     noticePeriod: candidate.noticePeriod ?? 0,
     availableFrom: candidate.availableFrom ?? null,
     openToWork: candidate.openToWork !== false,
+    profileBoosted: Boolean(
+      candidate.profileBoostUntil && new Date(candidate.profileBoostUntil).getTime() > Date.now(),
+    ),
+    profileBoostUntil: candidate.profileBoostUntil ?? null,
+    profileBoostPlan: candidate.profileBoostPlan ?? '',
     employmentStatus: candidate.employmentStatus ?? 'looking',
     /** Sheet 149 — true when no work history and 0 years experience. */
     isFresher:

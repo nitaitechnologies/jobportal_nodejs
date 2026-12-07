@@ -27,6 +27,11 @@ const userSchema = new Schema(
       required: true,
       select: false,
     },
+    /** True only after the person chooses a password. OTP signups keep a random hash. */
+    passwordSet: {
+      type: Boolean,
+      default: false,
+    },
     role: {
       type: String,
       enum: USER_ROLES,

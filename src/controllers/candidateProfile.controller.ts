@@ -32,6 +32,21 @@ export class CandidateProfileController {
     }
   }
 
+  async activateDemoBoost(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const months = Number((req.body as { months?: number }).months ?? 1);
+      const planName = String((req.body as { planName?: string }).planName ?? 'JobEver Boost');
+      const data = await candidateProfileService.activateDemoBoost(
+        requireAuthUserId(req),
+        months,
+        planName,
+      );
+      sendSuccess(res, data, 'Profile boost activated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async updateProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const data = await candidateProfileService.updateOwnProfile(

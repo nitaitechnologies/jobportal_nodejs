@@ -112,6 +112,7 @@ export class CandidateAuthService {
         email: input.email,
         phone: input.phone,
         passwordHash,
+        passwordSet: true,
         role: 'candidate',
         status: 'active',
       });
@@ -155,26 +156,33 @@ export class CandidateAuthService {
   }
 
   async login(input: CandidateLoginInput): Promise<CandidateAuthResult> {
-    const user = await User.findOne({ email: input.email }).select('+passwordHash');
+    const invalid = input.phone ? 'Invalid mobile number or password' : INVALID_CREDENTIALS;
+    const user = input.phone
+      ? await User.findOne({ phone: input.phone, role: 'candidate' }).select('+passwordHash')
+      : await User.findOne({ email: input.email }).select('+passwordHash');
 
     if (!user || user.role !== 'candidate' || user.deletedAt) {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     if (user.status !== 'active') {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
+    }
+
+    if (input.phone && !user.passwordSet) {
+      throw new AppError('Create a password before signing in with one', HTTP_STATUS.BAD_REQUEST);
     }
 
     const candidate = await Candidate.findOne({ userId: user._id });
 
     if (!candidate) {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     const passwordMatches = await comparePassword(input.password, user.passwordHash);
 
     if (!passwordMatches) {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     user.lastLoginAt = new Date();
@@ -190,6 +198,23 @@ export class CandidateAuthService {
     });
 
     return await buildAuthPayload(user, candidate);
+  }
+
+  async phoneStatus(phone: string): Promise<{ registered: boolean; hasPassword: boolean }> {
+    const existing = await User.findOne({ phone, role: 'candidate' }).select('deletedAt status passwordSet');
+    const registered = Boolean(existing && !existing.deletedAt && existing.status === 'active');
+    return { registered, hasPassword: registered && Boolean(existing?.passwordSet) };
+  }
+
+  async setChosenPassword(userId: string, password: string): Promise<{ saved: true }> {
+    const user = await User.findById(userId).select('+passwordHash role deletedAt status');
+    if (!user || user.role !== 'candidate' || user.deletedAt || user.status !== 'active') {
+      throw new AppError('Candidate not found', HTTP_STATUS.NOT_FOUND);
+    }
+    user.passwordHash = await hashPassword(password);
+    user.passwordSet = true;
+    await user.save();
+    return { saved: true };
   }
 
   async sendOtp(
@@ -264,6 +289,7 @@ export class CandidateAuthService {
         email: otpPlaceholderEmail(input.phone),
         phone: input.phone,
         passwordHash,
+        passwordSet: false,
         role: 'candidate',
         status: 'active',
         phoneVerified: true,
@@ -362,6 +388,7 @@ export class CandidateAuthService {
     }
 
     user.passwordHash = await hashPassword(input.password);
+    user.passwordSet = true;
     await user.save();
 
     return { reset: true };
@@ -431,7 +458,7 @@ export class CandidateAuthService {
   async getProfile(userId: string): Promise<Omit<CandidateAuthResult, 'accessToken'>> {
     const [user, candidate] = await Promise.all([
       User.findById(userId).select('name email phone role status deletedAt'),
-      Candidate.findOne({ userId }).select('_id profileCompletion profileVisibility'),
+      Candidate.findOne({ userId }).select('_id profileCompletion profileVisibility profileBoostUntil'),
     ]);
 
     if (!user || user.role !== 'candidate' || user.deletedAt || !candidate) {
@@ -454,6 +481,10 @@ export class CandidateAuthService {
         id: candidate._id.toString(),
         profileCompletion: candidate.profileCompletion ?? 0,
         profileVisibility: candidate.profileVisibility,
+        profileBoosted: Boolean(
+          candidate.profileBoostUntil &&
+            new Date(candidate.profileBoostUntil).getTime() > Date.now(),
+        ),
       },
     });
   }

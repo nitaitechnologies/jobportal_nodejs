@@ -140,6 +140,9 @@ const candidateSchema = new Schema(
       max: 100,
       default: 0,
     },
+    /** Demo candidate boost — profiles sort ahead until this time. */
+    profileBoostUntil: { type: Date, default: null },
+    profileBoostPlan: { type: String, default: '', maxlength: 120 },
   },
   {
     timestamps: true,

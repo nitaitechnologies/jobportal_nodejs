@@ -13,6 +13,9 @@ import { createUniqueSlug } from '../utils/slug';
 import type {
   EmployerLoginInput,
   EmployerLoginOtpSendInput,
+  EmployerPhoneStatusInput,
+  EmployerPasswordForgotInput,
+  EmployerPasswordResetInput,
   EmployerLoginOtpVerifyInput,
   EmployerRegisterInput,
   EmployerVerifyOtpInput,
@@ -21,9 +24,20 @@ import { getFeatureFlags, type FeatureFlags } from '../utils/featureFlags';
 import { trackSafely } from './analytics.service';
 import { authSessionService, type SessionDeviceMeta } from './authSession.service';
 import { otpService } from './otp.service';
+import { emailService } from './email.service';
 import { referralService } from './referral.service';
 
 const INVALID_CREDENTIALS = 'Invalid email or password';
+
+const RESET_TTL_MS = 30 * 60 * 1000;
+const resetTokens = new Map<string, { userId: string; phone: string; expiresAt: number }>();
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return 'your email';
+  const visible = local.slice(0, 1);
+  return `${visible}${'*'.repeat(Math.max(1, local.length - 1))}@${domain}`;
+}
 
 export interface EmployerAuthResult {
   accessToken: string;
@@ -183,6 +197,7 @@ export class EmployerAuthService {
         email: input.email,
         phone: input.phone,
         passwordHash,
+        passwordSet: !passwordless,
         role: 'employer',
         status: 'active',
         phoneVerified: passwordless,
@@ -252,29 +267,32 @@ export class EmployerAuthService {
     input: EmployerLoginInput,
     meta: SessionDeviceMeta = {},
   ): Promise<EmployerAuthResult> {
-    const user = await User.findOne({ email: input.email }).select('+passwordHash');
+    const invalid = input.phone ? 'Invalid mobile number or password' : INVALID_CREDENTIALS;
+    const user = input.phone
+      ? await User.findOne({ phone: input.phone, role: 'employer' }).select('+passwordHash')
+      : await User.findOne({ email: input.email }).select('+passwordHash');
 
     if (!user || user.role !== 'employer' || user.deletedAt) {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     if (user.status !== 'active') {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     const employer = await Employer.findOne({ userId: user._id });
     if (!employer || employer.status !== 'active' || !employer.companyId) {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     const company = await Company.findById(employer.companyId);
     if (!company || company.status === 'suspended') {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     const passwordMatches = await comparePassword(input.password, user.passwordHash);
     if (!passwordMatches) {
-      throw new AppError(INVALID_CREDENTIALS, HTTP_STATUS.UNAUTHORIZED);
+      throw new AppError(invalid, HTTP_STATUS.UNAUTHORIZED);
     }
 
     user.lastLoginAt = new Date();
@@ -298,6 +316,125 @@ export class EmployerAuthService {
     });
 
     return await mapAuthPayload(user, employer, company, accessToken, sessionId);
+  }
+
+  async forgotPassword(
+    input: EmployerPasswordForgotInput,
+  ): Promise<{ sent: boolean; emailHint: string }> {
+    const user = await User.findOne({
+      phone: input.phone,
+      role: 'employer',
+    }).select('_id email status deletedAt');
+
+    if (!user || user.deletedAt || user.status !== 'active' || !user.email) {
+      throw new AppError(
+        'No employer email is saved for this mobile number',
+        HTTP_STATUS.BAD_REQUEST,
+      );
+    }
+
+    const token = randomBytes(24).toString('hex');
+    resetTokens.set(token, {
+      userId: user._id.toString(),
+      phone: input.phone,
+      expiresAt: Date.now() + RESET_TTL_MS,
+    });
+
+    const link = `${env.clientUrl}/?employerReset=${encodeURIComponent(token)}`;
+    const hint = maskEmail(user.email);
+    const subject = 'Reset your JobEver employer password';
+    const text = [
+      'We received a request to reset the password for your JobEver employer account.',
+      '',
+      'Create a new password here:',
+      link,
+      '',
+      'This link expires in 30 minutes. If you did not ask for this, you can ignore the email.',
+    ].join('\n');
+    const html = `
+      <div style="margin:0;padding:32px 16px;background:#f4f7fb;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;">
+          <tr>
+            <td style="padding:28px 28px 8px;">
+              <p style="margin:0;font-size:13px;letter-spacing:0.14em;font-weight:700;color:#3d4cc4;">JOBEVER</p>
+              <h1 style="margin:12px 0 0;font-size:24px;line-height:1.3;">Create a new password</h1>
+              <p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#475569;">
+                Someone asked to reset the password for the employer account linked to this email.
+                The link opens the same hiring sign-in, with a field to create your new password.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 28px 8px;">
+              <a href="${link}" style="display:inline-block;background:#3d4cc4;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:12px 22px;border-radius:10px;">
+                Create password
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 28px 28px;">
+              <p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">
+                This link expires in 30 minutes. If you did not request a reset, you can ignore this email and your password will stay the same.
+              </p>
+              <p style="margin:12px 0 0;font-size:12px;line-height:1.5;color:#94a3b8;word-break:break-all;">${link}</p>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+
+    await emailService.sendEmail({ to: user.email, subject, text, html });
+    return { sent: true, emailHint: hint };
+  }
+
+  async resetPassword(
+    input: EmployerPasswordResetInput,
+    meta: SessionDeviceMeta = {},
+  ): Promise<EmployerAuthResult> {
+    const saved = resetTokens.get(input.token);
+    if (!saved || saved.expiresAt < Date.now()) {
+      resetTokens.delete(input.token);
+      throw new AppError('This reset link has expired. Request a new one.', HTTP_STATUS.BAD_REQUEST);
+    }
+
+    const user = await User.findById(saved.userId).select('+passwordHash role status deletedAt');
+    if (!user || user.role !== 'employer' || user.deletedAt || user.status !== 'active') {
+      throw new AppError('Account not found for password reset', HTTP_STATUS.BAD_REQUEST);
+    }
+
+    user.passwordHash = await hashPassword(input.password);
+    user.passwordSet = true;
+    await user.save();
+    resetTokens.delete(input.token);
+
+    return this.login({ email: '', phone: saved.phone, password: input.password }, meta);
+  }
+
+  async phoneStatus(
+    input: EmployerPhoneStatusInput,
+  ): Promise<{ registered: boolean; hasPassword: boolean }> {
+    const existingEmployer = await User.findOne({
+      phone: input.phone,
+      role: 'employer',
+    }).select('_id deletedAt status passwordSet');
+    const registered = Boolean(
+      existingEmployer && !existingEmployer.deletedAt && existingEmployer.status === 'active',
+    );
+    return {
+      registered,
+      hasPassword: registered && existingEmployer?.passwordSet === true,
+    };
+  }
+
+  async setChosenPassword(userId: string, password: string): Promise<{ saved: true }> {
+    const user = await User.findById(userId).select('+passwordHash role deletedAt status');
+    if (!user || user.role !== 'employer' || user.deletedAt || user.status !== 'active') {
+      throw new AppError('Employer not found', HTTP_STATUS.NOT_FOUND);
+    }
+    user.passwordHash = await hashPassword(password);
+    user.passwordSet = true;
+    await user.save();
+    return { saved: true };
   }
 
   async sendLoginOtp(input: EmployerLoginOtpSendInput): Promise<{
