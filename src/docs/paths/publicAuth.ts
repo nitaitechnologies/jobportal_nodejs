@@ -185,6 +185,69 @@ export const publicAndAuthPaths: OpenAPIV3.PathsObject = {
     }),
   },
 
+  '/api/v1/masters': {
+    get: publicOp({
+      operationId: 'listMasters',
+      tags: ['Masters'],
+      summary: 'List master catalog items',
+      description:
+        'Cached suggestion lists: degree, specialization, college, skill, industry, job_role, job_title, job_area.',
+      parameters: [
+        {
+          name: 'kind',
+          in: 'query',
+          required: true,
+          schema: {
+            type: 'string',
+            enum: [
+              'degree',
+              'specialization',
+              'college',
+              'skill',
+              'industry',
+              'job_role',
+              'job_title',
+              'job_area',
+            ],
+          },
+        },
+        { $ref: '#/components/parameters/Search' },
+        {
+          name: 'parentId',
+          in: 'query',
+          schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' },
+        },
+        {
+          name: 'level',
+          in: 'query',
+          schema: {
+            type: 'string',
+            enum: ['10th-or-below', '12th', 'diploma', 'iti', 'graduate', 'post-graduate'],
+          },
+        },
+        {
+          name: 'limit',
+          in: 'query',
+          schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+        },
+      ],
+      data: obj,
+      errors: ['400'],
+    }),
+  },
+  '/api/v1/masters/resolve': {
+    post: publicOp({
+      operationId: 'resolveMaster',
+      tags: ['Masters'],
+      summary: 'Resolve or create a pending master item',
+      description:
+        'Returns an existing active/pending item by name, or creates a pending user-sourced row.',
+      requestBody: jsonBody(obj),
+      data: obj,
+      errors: ['400', '409'],
+    }),
+  },
+
   '/api/v1/companies/{slug}': {
     get: publicOp({
       operationId: 'getCompanyBySlug',

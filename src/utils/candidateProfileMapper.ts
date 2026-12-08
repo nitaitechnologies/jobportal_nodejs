@@ -44,6 +44,7 @@ export function mapSafeCandidateProfile(candidate: CandidateDoc) {
     longitude: typeof candidate.longitude === 'number' ? candidate.longitude : null,
     preferredLocations: candidate.preferredLocations ?? [],
     preferredRoles: candidate.preferredRoles ?? [],
+    preferredRoleIds: (candidate.preferredRoleIds ?? []).map((id) => id.toString()),
     preferredCategories: candidate.preferredCategories ?? [],
     preferredJobTypes: candidate.preferredJobTypes ?? [],
     preferredWorkModes: candidate.preferredWorkModes ?? [],
@@ -68,7 +69,40 @@ export function mapSafeCandidateProfile(candidate: CandidateDoc) {
       (candidate.workExperience?.length ?? 0) === 0 &&
       (candidate.totalExperience ?? 0) === 0,
     skills: candidate.skills ?? [],
-    education: candidate.education ?? [],
+    skillIds: (candidate.skillIds ?? []).map((id) => id.toString()),
+    education: (candidate.education ?? []).map((item) => {
+      const raw = item as {
+        _id?: { toString(): string };
+        id?: string;
+        degree?: string;
+        degreeId?: { toString(): string } | null;
+        fieldOfStudy?: string;
+        fieldOfStudyId?: { toString(): string } | null;
+        institution?: string;
+        institutionId?: { toString(): string } | null;
+        startYear?: number;
+        endYear?: number;
+        grade?: string;
+        description?: string;
+        toObject?: () => Record<string, unknown>;
+      };
+      const base = raw.toObject?.() ?? {
+        degree: raw.degree,
+        fieldOfStudy: raw.fieldOfStudy,
+        institution: raw.institution,
+        startYear: raw.startYear,
+        endYear: raw.endYear,
+        grade: raw.grade,
+        description: raw.description,
+      };
+      return {
+        ...base,
+        id: raw._id?.toString?.() ?? raw.id,
+        degreeId: raw.degreeId ? raw.degreeId.toString() : null,
+        fieldOfStudyId: raw.fieldOfStudyId ? raw.fieldOfStudyId.toString() : null,
+        institutionId: raw.institutionId ? raw.institutionId.toString() : null,
+      };
+    }),
     workExperience: candidate.workExperience ?? [],
     certifications: candidate.certifications ?? [],
     languages: candidate.languages ?? [],

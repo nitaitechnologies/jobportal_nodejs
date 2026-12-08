@@ -21,6 +21,7 @@ import {
   type JobLocationSummary,
 } from '../utils/jobMapper';
 import { createUniqueSlug } from '../utils/slug';
+import { stampMasterList, stampMasterRef } from '../utils/masterRefs';
 import {
   buildEducationFilter,
   buildExperienceOverlapFilter,
@@ -65,11 +66,15 @@ type JobDocument = mongoose.Document & {
   companyId: mongoose.Types.ObjectId;
   employerId: mongoose.Types.ObjectId;
   title: string;
+  titleId?: mongoose.Types.ObjectId | null;
+  roleName?: string;
+  roleId?: mongoose.Types.ObjectId | null;
   slug: string;
   description: string;
   responsibilities: string[];
   requirements: string[];
   skills: string[];
+  skillIds?: mongoose.Types.ObjectId[];
   categoryId?: mongoose.Types.ObjectId | null;
   location?: {
     locationId?: mongoose.Types.ObjectId | null;
@@ -77,6 +82,7 @@ type JobDocument = mongoose.Document & {
     state?: string;
     country?: string;
     area?: string;
+    areaId?: mongoose.Types.ObjectId | null;
     displayName?: string;
     address?: string;
     placeId?: string;
@@ -150,11 +156,42 @@ interface LocationSnapshot {
   state: string;
   country: string;
   area: string;
+  areaId?: mongoose.Types.ObjectId | null;
   displayName: string;
   address: string;
   placeId: string;
   latitude?: number;
   longitude?: number;
+}
+
+async function resolveAreaForCity(
+  cityLocationId: string | undefined,
+  locality?: string | null,
+  areaId?: string | null,
+): Promise<{ area: string; areaId: mongoose.Types.ObjectId | null }> {
+  if (areaId && mongoose.Types.ObjectId.isValid(areaId)) {
+    const areaDoc = await Location.findById(areaId).select('name type status parentId');
+    if (areaDoc && areaDoc.status === 'active' && areaDoc.type === 'area') {
+      return { area: areaDoc.name, areaId: areaDoc._id };
+    }
+  }
+
+  const name = locality?.trim() ?? '';
+  if (!name || !cityLocationId || !mongoose.Types.ObjectId.isValid(cityLocationId)) {
+    return { area: name, areaId: null };
+  }
+
+  const match = await Location.findOne({
+    parentId: new mongoose.Types.ObjectId(cityLocationId),
+    type: 'area',
+    status: 'active',
+    name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+  }).select('name');
+
+  if (match) {
+    return { area: match.name, areaId: match._id };
+  }
+  return { area: name, areaId: null };
 }
 
 const PUBLISH_READY_STATUSES: JobStatus[] = ['draft', 'pending'];
@@ -585,6 +622,17 @@ function applyEditableFields(
   if ('title' in input && input.title !== undefined) {
     job.title = input.title;
   }
+  if ('titleId' in input) {
+    job.titleId = input.titleId
+      ? new mongoose.Types.ObjectId(input.titleId)
+      : undefined;
+  }
+  if ('roleName' in input && input.roleName !== undefined) {
+    job.roleName = input.roleName ?? '';
+  }
+  if ('roleId' in input) {
+    job.roleId = input.roleId ? new mongoose.Types.ObjectId(input.roleId) : undefined;
+  }
   if ('description' in input && input.description !== undefined) {
     job.description = input.description;
   }
@@ -596,6 +644,9 @@ function applyEditableFields(
   }
   if ('skills' in input && input.skills !== undefined) {
     job.skills = input.skills;
+  }
+  if ('skillIds' in input && input.skillIds !== undefined) {
+    job.skillIds = input.skillIds.map((id) => new mongoose.Types.ObjectId(id));
   }
   if ('workMode' in input && input.workMode !== undefined) {
     job.workMode = input.workMode;
@@ -959,6 +1010,21 @@ export class JobService {
     let location: LocationSnapshot | undefined;
     if (input.locationId) {
       location = await buildLocationSnapshot(input.locationId);
+      const areaResolved = await resolveAreaForCity(
+        location.locationId?.toString(),
+        input.locality,
+        input.areaId,
+      );
+      if (areaResolved.area || areaResolved.areaId) {
+        location = {
+          ...location,
+          area: areaResolved.area || location.area,
+          areaId: areaResolved.areaId,
+          displayName: [areaResolved.area, location.city, location.state]
+            .filter(Boolean)
+            .join(', ') || location.displayName,
+        };
+      }
     }
     if (input.officePlaceId) {
       location = await withOffice(location ?? emptyOfficeLocation(), input.officePlaceId);
@@ -970,7 +1036,23 @@ export class JobService {
       ]);
     }
 
-    const slug = await uniqueJobSlug(input.title);
+    const titleStamp = await stampMasterRef({
+      kind: 'job_title',
+      id: input.titleId,
+      name: input.title,
+    });
+    const roleStamp = await stampMasterRef({
+      kind: 'job_area',
+      id: input.roleId,
+      name: input.roleName,
+    });
+    const skillsStamp = await stampMasterList({
+      kind: 'skill',
+      ids: input.skillIds,
+      names: input.skills,
+    });
+
+    const slug = await uniqueJobSlug(titleStamp.name || input.title);
 
     if (packageWallets) {
       await walletService.debitBucket({
@@ -985,12 +1067,16 @@ export class JobService {
     const job = (await Job.create({
       companyId: new mongoose.Types.ObjectId(employer.companyId),
       employerId: new mongoose.Types.ObjectId(employer.employerId),
-      title: input.title,
+      title: titleStamp.name || input.title,
+      titleId: titleStamp.id ? new mongoose.Types.ObjectId(titleStamp.id) : undefined,
+      roleName: roleStamp.name || input.roleName || '',
+      roleId: roleStamp.id ? new mongoose.Types.ObjectId(roleStamp.id) : undefined,
       slug,
       description: input.description,
       responsibilities: input.responsibilities,
       requirements: input.requirements,
-      skills: input.skills,
+      skills: skillsStamp.names.length ? skillsStamp.names : input.skills,
+      skillIds: skillsStamp.ids.map((id) => new mongoose.Types.ObjectId(id)),
       categoryId: input.categoryId
         ? new mongoose.Types.ObjectId(input.categoryId)
         : undefined,
@@ -1190,13 +1276,54 @@ export class JobService {
       };
     }
 
+    if (location && (input.locality !== undefined || input.areaId !== undefined)) {
+      const cityId =
+        location.locationId?.toString() ??
+        job.location?.locationId?.toString();
+      const areaResolved = await resolveAreaForCity(cityId, input.locality, input.areaId);
+      location = {
+        ...location,
+        area: areaResolved.area || location.area,
+        areaId: areaResolved.areaId,
+      };
+    }
+
     if (input.deadline && input.deadline.getTime() <= Date.now()) {
       throw new AppError('Deadline must be in the future', HTTP_STATUS.BAD_REQUEST, [
         { path: 'deadline', message: 'Deadline must be in the future' },
       ]);
     }
 
-    applyEditableFields(job, input, location === undefined ? undefined : location);
+    const stampedInput = { ...input };
+    if (input.title !== undefined || input.titleId !== undefined) {
+      const titleStamp = await stampMasterRef({
+        kind: 'job_title',
+        id: input.titleId ?? job.titleId?.toString(),
+        name: input.title ?? job.title,
+      });
+      stampedInput.title = titleStamp.name || input.title;
+      stampedInput.titleId = titleStamp.id;
+    }
+    if (input.roleName !== undefined || input.roleId !== undefined) {
+      const roleStamp = await stampMasterRef({
+        kind: 'job_area',
+        id: input.roleId ?? job.roleId?.toString(),
+        name: input.roleName ?? job.roleName,
+      });
+      stampedInput.roleName = roleStamp.name || input.roleName || '';
+      stampedInput.roleId = roleStamp.id;
+    }
+    if (input.skills !== undefined || input.skillIds !== undefined) {
+      const skillsStamp = await stampMasterList({
+        kind: 'skill',
+        ids: input.skillIds,
+        names: input.skills ?? job.skills,
+      });
+      stampedInput.skills = skillsStamp.names;
+      stampedInput.skillIds = skillsStamp.ids;
+    }
+
+    applyEditableFields(job, stampedInput, location === undefined ? undefined : location);
 
     // Keep slug stable on title changes for SEO URLs.
     await job.save();

@@ -143,6 +143,76 @@ export const adminPaths: OpenAPIV3.PathsObject = {
     }),
   },
 
+  // Masters (suggestion catalogs)
+  '/api/v1/admin/masters': {
+    get: adminGet('listAdminMasters', 'Admin Masters', 'List master items', 'categories.read', [
+      ...pageParams(),
+      {
+        name: 'kind',
+        in: 'query',
+        required: true,
+        schema: {
+          type: 'string',
+          enum: [
+            'degree',
+            'specialization',
+            'college',
+            'skill',
+            'industry',
+            'job_role',
+            'job_title',
+            'job_area',
+          ],
+        },
+      },
+    ]),
+    post: op({
+      operationId: 'createAdminMaster',
+      tags: ['Admin Masters'],
+      summary: 'Create master item',
+      description: 'Requires `categories.create`.',
+      requestBody: jsonBody(obj),
+      data: obj,
+      errors: ['400', '401', '403', '409'],
+    }),
+  },
+  '/api/v1/admin/masters/{id}': {
+    get: adminGet('getAdminMaster', 'Admin Masters', 'Get master item', 'categories.read', [idParam()]),
+    patch: op({
+      operationId: 'updateAdminMaster',
+      tags: ['Admin Masters'],
+      summary: 'Update master item',
+      description: 'Requires `categories.update`. Renames rewrite denormalized name snapshots.',
+      parameters: [idParam()],
+      requestBody: jsonBody(obj),
+      data: obj,
+      errors: ['400', '401', '403', '404'],
+    }),
+  },
+  '/api/v1/admin/masters/{id}/archive': {
+    post: op({
+      operationId: 'archiveAdminMaster',
+      tags: ['Admin Masters'],
+      summary: 'Archive master item',
+      description: 'Requires `categories.update`.',
+      parameters: [idParam()],
+      data: obj,
+      errors: ['401', '403', '404'],
+    }),
+  },
+  '/api/v1/admin/masters/{id}/merge': {
+    post: op({
+      operationId: 'mergeAdminMaster',
+      tags: ['Admin Masters'],
+      summary: 'Merge master item into another',
+      description: 'Requires `categories.update`. Rewrites document references to the target id.',
+      parameters: [idParam()],
+      requestBody: jsonBody(obj),
+      data: obj,
+      errors: ['400', '401', '403', '404'],
+    }),
+  },
+
   // Locations
   '/api/v1/admin/locations': {
     get: adminGet('listAdminLocations', 'Admin Locations', 'List locations', 'locations.read', pageParams()),

@@ -41,6 +41,10 @@ const candidateSchema = new Schema(
       type: [{ type: String, trim: true }],
       default: [],
     },
+    preferredRoleIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'MasterItem' }],
+      default: [],
+    },
     preferredCategories: {
       type: [{ type: String, trim: true }],
       default: [],
@@ -79,6 +83,10 @@ const candidateSchema = new Schema(
     education: { type: [educationSchema], default: [] },
     skills: {
       type: [{ type: String, trim: true }],
+      default: [],
+    },
+    skillIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'MasterItem' }],
       default: [],
     },
     languages: { type: [languageSchema], default: [] },

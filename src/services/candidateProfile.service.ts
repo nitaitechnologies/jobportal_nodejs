@@ -12,6 +12,7 @@ import {
   mapCandidateProfileResponse,
   mapResumeMetadata,
 } from '../utils/candidateProfileMapper';
+import { stampEducationEntry, stampMasterList, stampMasterRef } from '../utils/masterRefs';
 import type {
   CandidateProfileUpdateInput,
   CertificationCreateInput,
@@ -22,6 +23,7 @@ import type {
   ExperienceUpdateInput,
   SkillCreateInput,
 } from '../validators/candidateProfile.validator';
+import mongoose from 'mongoose';
 
 async function loadOwnedProfile(userId: string) {
   const [user, candidate] = await Promise.all([
@@ -236,6 +238,48 @@ export class CandidateProfileService {
         continue;
       }
 
+      if (field === 'education' && Array.isArray(input.education)) {
+        const stamped = [];
+        for (const item of input.education) {
+          stamped.push(await stampEducationEntry(item));
+        }
+        candidate.education = stamped.map((item) => ({
+          ...item,
+          degreeId: item.degreeId
+            ? new mongoose.Types.ObjectId(item.degreeId)
+            : undefined,
+          fieldOfStudyId: item.fieldOfStudyId
+            ? new mongoose.Types.ObjectId(item.fieldOfStudyId)
+            : undefined,
+          institutionId: item.institutionId
+            ? new mongoose.Types.ObjectId(item.institutionId)
+            : undefined,
+        })) as typeof candidate.education;
+        continue;
+      }
+
+      if (field === 'skills' && Array.isArray(input.skills)) {
+        const stamped = await stampMasterList({
+          kind: 'skill',
+          ids: input.skillIds,
+          names: input.skills,
+        });
+        candidate.skills = stamped.names;
+        candidate.skillIds = stamped.ids.map((id) => new mongoose.Types.ObjectId(id));
+        continue;
+      }
+
+      if (field === 'preferredRoles' && Array.isArray(input.preferredRoles)) {
+        const stamped = await stampMasterList({
+          kind: 'job_role',
+          ids: input.preferredRoleIds,
+          names: input.preferredRoles,
+        });
+        candidate.preferredRoles = stamped.names;
+        candidate.preferredRoleIds = stamped.ids.map((id) => new mongoose.Types.ObjectId(id));
+        continue;
+      }
+
       if (field === 'totalExperience' && input.isFresher === true) {
         continue;
       }
@@ -286,20 +330,26 @@ export class CandidateProfileService {
 
   async addSkill(userId: string, input: SkillCreateInput) {
     const { user, candidate } = await loadOwnedProfile(userId);
-    const skill = input.skill.trim();
+    const stamped = await stampMasterRef({ kind: 'skill', name: input.skill.trim() });
     const skills = [...(candidate.skills ?? [])];
-    const exists = skills.some((item) => item.toLowerCase() === skill.toLowerCase());
+    const skillIds = [...(candidate.skillIds ?? [])].map((id) => id.toString());
+    const exists = skills.some((item) => item.toLowerCase() === stamped.name.toLowerCase());
     if (!exists) {
       if (skills.length >= 50) {
         throw new AppError('Maximum of 50 skills allowed', HTTP_STATUS.BAD_REQUEST);
       }
-      skills.push(skill);
+      skills.push(stamped.name);
       candidate.skills = skills;
+      if (stamped.id) {
+        skillIds.push(stamped.id);
+        candidate.skillIds = skillIds.map((id) => new mongoose.Types.ObjectId(id));
+      }
     }
     const details = applyCompletion(user, candidate);
     await candidate.save();
     return {
       skills: candidate.skills,
+      skillIds: (candidate.skillIds ?? []).map((id) => id.toString()),
       completion: {
         percentage: details.percentage,
         completedSections: details.completedSections,
@@ -312,7 +362,16 @@ export class CandidateProfileService {
     const { user, candidate } = await loadOwnedProfile(userId);
     const key = decodeURIComponent(skillParam).trim().toLowerCase();
     const before = candidate.skills?.length ?? 0;
-    candidate.skills = (candidate.skills ?? []).filter((item) => item.toLowerCase() !== key);
+    const nextSkills: string[] = [];
+    const nextIds: mongoose.Types.ObjectId[] = [];
+    const ids = candidate.skillIds ?? [];
+    (candidate.skills ?? []).forEach((item, index) => {
+      if (item.toLowerCase() === key) return;
+      nextSkills.push(item);
+      if (ids[index]) nextIds.push(ids[index]);
+    });
+    candidate.skills = nextSkills;
+    candidate.skillIds = nextIds;
     if ((candidate.skills?.length ?? 0) === before) {
       throw new AppError('Skill not found', HTTP_STATUS.NOT_FOUND);
     }
@@ -320,6 +379,7 @@ export class CandidateProfileService {
     await candidate.save();
     return {
       skills: candidate.skills,
+      skillIds: (candidate.skillIds ?? []).map((id) => id.toString()),
       completion: { percentage: details.percentage },
     };
   }
@@ -329,7 +389,19 @@ export class CandidateProfileService {
     if ((candidate.education?.length ?? 0) >= 20) {
       throw new AppError('Maximum of 20 education entries allowed', HTTP_STATUS.BAD_REQUEST);
     }
-    candidate.education.push(input as (typeof candidate.education)[number]);
+    const stamped = await stampEducationEntry(input);
+    candidate.education.push({
+      ...stamped,
+      degreeId: stamped.degreeId
+        ? new mongoose.Types.ObjectId(stamped.degreeId)
+        : undefined,
+      fieldOfStudyId: stamped.fieldOfStudyId
+        ? new mongoose.Types.ObjectId(stamped.fieldOfStudyId)
+        : undefined,
+      institutionId: stamped.institutionId
+        ? new mongoose.Types.ObjectId(stamped.institutionId)
+        : undefined,
+    } as (typeof candidate.education)[number]);
     const details = applyCompletion(user, candidate);
     await candidate.save();
     return {
@@ -345,9 +417,26 @@ export class CandidateProfileService {
       throw new AppError('Education entry not found', HTTP_STATUS.NOT_FOUND);
     }
 
-    if (input.degree !== undefined) entry.degree = input.degree;
-    if (input.fieldOfStudy !== undefined) entry.fieldOfStudy = input.fieldOfStudy;
-    if (input.institution !== undefined) entry.institution = input.institution;
+    const stamped = await stampEducationEntry({
+      degree: input.degree ?? entry.degree,
+      degreeId: input.degreeId ?? entry.degreeId?.toString() ?? null,
+      fieldOfStudy: input.fieldOfStudy ?? entry.fieldOfStudy ?? '',
+      fieldOfStudyId: input.fieldOfStudyId ?? entry.fieldOfStudyId?.toString() ?? null,
+      institution: input.institution ?? entry.institution,
+      institutionId: input.institutionId ?? entry.institutionId?.toString() ?? null,
+    });
+    entry.degree = stamped.degree;
+    entry.degreeId = stamped.degreeId
+      ? new mongoose.Types.ObjectId(stamped.degreeId)
+      : undefined;
+    entry.fieldOfStudy = stamped.fieldOfStudy;
+    entry.fieldOfStudyId = stamped.fieldOfStudyId
+      ? new mongoose.Types.ObjectId(stamped.fieldOfStudyId)
+      : undefined;
+    entry.institution = stamped.institution;
+    entry.institutionId = stamped.institutionId
+      ? new mongoose.Types.ObjectId(stamped.institutionId)
+      : undefined;
     if (input.startYear !== undefined) entry.startYear = input.startYear;
     if (input.endYear !== undefined) entry.endYear = input.endYear;
     if (input.grade !== undefined) entry.grade = input.grade;

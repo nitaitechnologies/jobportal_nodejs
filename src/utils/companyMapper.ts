@@ -80,6 +80,7 @@ export function mapEmployerOwnedCompany(company: CompanyDoc) {
     description: company.description ?? '',
     website: company.website ?? '',
     industry: company.industry ?? '',
+    industryId: company.industryId ? company.industryId.toString() : null,
     companySize: company.companySize ?? null,
     foundedYear: company.foundedYear ?? null,
     headquarters: company.headquarters ?? '',

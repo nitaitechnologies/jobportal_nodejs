@@ -29,11 +29,22 @@ const httpUrl = z
   });
 
 const optionalUrl = httpUrl;
+
+const objectIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-fA-F0-9]{24}$/, 'Invalid id format');
+
+const objectIdListSchema = z.array(objectIdSchema).max(50);
+
 export const educationItemSchema = z
   .object({
     degree: z.string().trim().min(1).max(120),
+    degreeId: objectIdSchema.optional().nullable(),
     fieldOfStudy: z.string().trim().max(120).optional().default(''),
+    fieldOfStudyId: objectIdSchema.optional().nullable(),
     institution: z.string().trim().min(1).max(200),
+    institutionId: objectIdSchema.optional().nullable(),
     startYear: z.number().int().min(1950).max(2100).optional(),
     endYear: z.number().int().min(1950).max(2100).optional(),
     grade: z.string().trim().max(50).optional().default(''),
@@ -170,6 +181,7 @@ export const candidateProfileUpdateSchema = z
     locationPlaceId: z.string().trim().min(3).max(300).optional(),
     preferredLocations: stringList(20, 120).optional(),
     preferredRoles: stringList(20, 120).optional(),
+    preferredRoleIds: objectIdListSchema.optional(),
     preferredCategories: stringList(20, 120).optional(),
     preferredJobTypes: z.array(z.enum(CANDIDATE_JOB_TYPES)).max(10).optional(),
     preferredWorkModes: z.array(z.enum(WORK_MODES)).max(5).optional(),
@@ -190,6 +202,7 @@ export const candidateProfileUpdateSchema = z
      */
     isFresher: z.boolean().optional(),
     skills: skillsArraySchema.optional(),
+    skillIds: objectIdListSchema.optional(),
     education: z.array(educationItemSchema).max(20).optional(),
     workExperience: z.array(workExperienceItemSchema).max(30).optional(),
     certifications: z.array(certificationItemSchema).max(30).optional(),
@@ -238,8 +251,11 @@ export const educationCreateSchema = educationItemSchema;
 export const educationUpdateSchema = z
   .object({
     degree: z.string().trim().min(1).max(120).optional(),
+    degreeId: objectIdSchema.optional().nullable(),
     fieldOfStudy: z.string().trim().max(120).optional(),
+    fieldOfStudyId: objectIdSchema.optional().nullable(),
     institution: z.string().trim().min(1).max(200).optional(),
+    institutionId: objectIdSchema.optional().nullable(),
     startYear: z.number().int().min(1950).max(2100).optional(),
     endYear: z.number().int().min(1950).max(2100).optional(),
     grade: z.string().trim().max(50).optional(),

@@ -39,6 +39,7 @@ Thumbs.db
 .cache/
 tmp/
 temp/
+src/seed/data/masters/cache/
 
 # Local file uploads (B23)
 storage/uploads/

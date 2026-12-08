@@ -56,6 +56,12 @@ export const companyProfileUpdateSchema = z
     description: z.string().trim().max(10000).optional(),
     website: optionalUrl.optional(),
     industry: z.string().trim().max(120).optional(),
+    industryId: z
+      .string()
+      .trim()
+      .regex(/^[a-fA-F0-9]{24}$/, 'Invalid id format')
+      .optional()
+      .nullable(),
     companySize: z.enum(COMPANY_SIZES).optional(),
     foundedYear: z.number().int().min(1800).max(2100).optional().nullable(),
     headquarters: z.string().trim().max(200).optional(),

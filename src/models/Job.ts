@@ -30,6 +30,18 @@ const jobSchema = new Schema(
       trim: true,
       maxlength: 200,
     },
+    titleId: {
+      type: Schema.Types.ObjectId,
+      ref: 'MasterItem',
+      default: null,
+    },
+    /** Area of work display name (from job_area master). */
+    roleName: { type: String, trim: true, default: '', maxlength: 200 },
+    roleId: {
+      type: Schema.Types.ObjectId,
+      ref: 'MasterItem',
+      default: null,
+    },
     slug: {
       type: String,
       required: true,
@@ -55,6 +67,10 @@ const jobSchema = new Schema(
     },
     skills: {
       type: [{ type: String, trim: true }],
+      default: [],
+    },
+    skillIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'MasterItem' }],
       default: [],
     },
     categoryId: {

@@ -17,8 +17,11 @@ export const socialLinksSchema = new Schema(
 export const educationSchema = new Schema(
   {
     degree: { type: String, trim: true, required: true },
+    degreeId: { type: Schema.Types.ObjectId, ref: 'MasterItem', default: null },
     fieldOfStudy: { type: String, trim: true, default: '' },
+    fieldOfStudyId: { type: Schema.Types.ObjectId, ref: 'MasterItem', default: null },
     institution: { type: String, trim: true, required: true },
+    institutionId: { type: Schema.Types.ObjectId, ref: 'MasterItem', default: null },
     startYear: { type: Number, min: 1950 },
     endYear: { type: Number, min: 1950 },
     grade: { type: String, trim: true, default: '' },
@@ -75,6 +78,8 @@ export const jobLocationSchema = new Schema(
     state: { type: String, trim: true, default: '' },
     country: { type: String, trim: true, default: '' },
     area: { type: String, trim: true, default: '' },
+    /** Optional Location area ObjectId when the locality matches a catalog row. */
+    areaId: { type: Schema.Types.ObjectId, ref: 'Location', default: null },
     displayName: { type: String, trim: true, default: '' },
     /** Google or shared place id for the office pin. */
     address: { type: String, trim: true, default: '' },

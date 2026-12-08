@@ -27,6 +27,7 @@ const companySchema = new Schema(
     description: { type: String, trim: true, default: '', maxlength: 10000 },
     website: { type: String, trim: true, default: '' },
     industry: { type: String, trim: true, default: '' },
+    industryId: { type: Schema.Types.ObjectId, ref: 'MasterItem', default: null },
     companySize: { type: String, enum: COMPANY_SIZES },
     foundedYear: { type: Number, min: 1800, max: 2100 },
     headquarters: { type: String, trim: true, default: '' },

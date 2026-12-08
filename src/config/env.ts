@@ -272,6 +272,11 @@ export const env = {
   sarkariDetailConcurrency: parsePositiveInt('SARKARI_DETAIL_CONCURRENCY', '5'),
   /** Background resync interval in minutes. 0 disables auto interval (manual POST /sarkari-jobs/sync still works). */
   sarkariSyncIntervalMinutes: Math.max(0, parseInt(process.env.SARKARI_SYNC_INTERVAL_MINUTES ?? '60', 10) || 0),
+  /**
+   * Optional shared secret for Next.js admin BFF → Node admin masters.
+   * Send as header `x-internal-key`. Empty disables the bypass.
+   */
+  internalApiKey: (process.env.INTERNAL_API_KEY ?? '').trim(),
   isDevelopment: nodeEnv === 'development',
   isProduction,
 } as const;

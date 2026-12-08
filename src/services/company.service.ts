@@ -13,6 +13,7 @@ import {
   mapPublicCompany,
 } from '../utils/companyMapper';
 import { mapPublicJobSummary } from '../utils/jobMapper';
+import { stampMasterRef } from '../utils/masterRefs';
 import type {
   CompanyJobsQuery,
   CompanyProfileUpdateInput,
@@ -118,8 +119,16 @@ export class CompanyService {
     if (input.website !== undefined) {
       company.website = input.website;
     }
-    if (input.industry !== undefined) {
-      company.industry = input.industry;
+    if (input.industry !== undefined || input.industryId !== undefined) {
+      const stamped = await stampMasterRef({
+        kind: 'industry',
+        id: input.industryId,
+        name: input.industry ?? company.industry,
+      });
+      company.industry = stamped.name || input.industry || company.industry;
+      company.industryId = stamped.id
+        ? new mongoose.Types.ObjectId(stamped.id)
+        : undefined;
     }
     if (input.companySize !== undefined) {
       company.companySize = input.companySize;

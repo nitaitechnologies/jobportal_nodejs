@@ -28,6 +28,16 @@ export type { ICategory, CategoryModel } from './Category';
 export { TaxonomyTerm } from './TaxonomyTerm';
 export type { ITaxonomyTerm, TaxonomyTermModel } from './TaxonomyTerm';
 
+export { MasterItem } from './MasterItem';
+export type {
+  IMasterItem,
+  MasterItemModel,
+  MasterKind,
+  MasterStatus,
+  MasterSource,
+  MasterEducationLevel,
+} from './MasterItem';
+
 export { ContentBanner } from './ContentBanner';
 export type { IContentBanner, ContentBannerModel } from './ContentBanner';
 

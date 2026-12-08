@@ -9,6 +9,7 @@ export interface JobLocationLike {
   state?: string | null;
   country?: string | null;
   area?: string | null;
+  areaId?: Types.ObjectId | null;
   displayName?: string | null;
   address?: string | null;
   placeId?: string | null;
@@ -21,12 +22,16 @@ export interface JobLike {
   companyId: Types.ObjectId | { toString(): string };
   employerId: Types.ObjectId | { toString(): string };
   title: string;
+  titleId?: Types.ObjectId | null;
+  roleName?: string | null;
+  roleId?: Types.ObjectId | null;
   slug: string;
   description: string;
   videoJd?: string | null;
   responsibilities?: string[] | null;
   requirements?: string[] | null;
   skills?: string[] | null;
+  skillIds?: Array<Types.ObjectId | { toString(): string }> | null;
   categoryId?: Types.ObjectId | null;
   location?: JobLocationLike | null;
   workMode: string;
@@ -118,6 +123,7 @@ function mapLocation(location?: JobLocationLike | null) {
     state: location.state ?? '',
     country: location.country ?? '',
     area: location.area ?? '',
+    areaId: location.areaId ? location.areaId.toString() : null,
     displayName: location.displayName ?? '',
     address: location.address ?? '',
     placeId: location.placeId ?? '',
@@ -150,6 +156,9 @@ function mapCoreJob(
   return {
     id: job._id.toString(),
     title: job.title,
+    titleId: job.titleId ? job.titleId.toString() : null,
+    roleName: job.roleName ?? '',
+    roleId: job.roleId ? job.roleId.toString() : null,
     slug: job.slug,
     description: job.description,
     videoJd,
@@ -157,6 +166,7 @@ function mapCoreJob(
     responsibilities: job.responsibilities ?? [],
     requirements: job.requirements ?? [],
     skills: job.skills ?? [],
+    skillIds: (job.skillIds ?? []).map((id) => id.toString()),
     categoryId: job.categoryId ? job.categoryId.toString() : null,
     location: mapLocation(job.location),
     workMode: job.workMode,
