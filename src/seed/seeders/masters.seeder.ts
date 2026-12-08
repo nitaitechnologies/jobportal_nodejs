@@ -406,6 +406,10 @@ export async function seedMasters(): Promise<MastersSeedSummary> {
     `[seed:masters] colleges=${colleges.college} skipped=${colleges.collegeSkipped}`,
   );
 
+  const { refreshAllMasterCaches } = await import('../../services/master.service');
+  await refreshAllMasterCaches();
+  console.log('[seed:masters] catalog json refreshed');
+
   return {
     degree: education.degree,
     specialization: education.specialization,

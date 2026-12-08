@@ -1,6 +1,7 @@
 import { createApp } from './app';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { env } from './config/env';
+import { warmMasterCatalog } from './services/master.service';
 import { ensureDefaultSettings } from './services/settings.service';
 import { chatRealtime } from './services/chatRealtime.service';
 import { startSarkariSyncScheduler } from './services/sarkariSyncScheduler.service';
@@ -66,6 +67,14 @@ async function startServer(): Promise<void> {
   // Realtime chat (Socket.IO) — shares the same HTTP server.
   chatRealtime.attach(httpServer);
   startSarkariSyncScheduler();
+  void warmMasterCatalog()
+    .then(() => {
+      console.log(`[${env.serviceName}] Master catalogs loaded from cache`);
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      console.error(`[${env.serviceName}] Master catalog warm failed:`, message);
+    });
 
   httpServer.on('listening', () => {
     console.log(

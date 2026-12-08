@@ -1,3 +1,5 @@
+import { mkdir, readFile, rename, writeFile } from 'fs/promises';
+import path from 'path';
 import mongoose from 'mongoose';
 import { HTTP_STATUS } from '../constants';
 import {
@@ -23,7 +25,7 @@ import type {
   MasterUpdateInput,
 } from '../validators/master.validator';
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
+const CACHE_DIR = path.join(process.cwd(), 'data', 'master-cache');
 
 export type MasterItemDto = {
   id: string;
@@ -43,12 +45,17 @@ export type MasterItemDto = {
   updatedAt: Date | null;
 };
 
-type CacheEntry = {
+type CacheFile = {
+  kind: MasterKind;
+  generatedAt: string;
   items: MasterItemDto[];
-  expiresAt: number;
 };
 
-const kindCache = new Map<MasterKind, CacheEntry>();
+/** In-memory copy of the JSON catalog. Mongo is read only when the file is missing or an admin write refreshes it. */
+const kindCache = new Map<MasterKind, MasterItemDto[]>();
+/** Lowercased name + slug + aliases, parallel to kindCache, built once per load. */
+const kindSearchText = new Map<MasterKind, string[]>();
+const refreshTail = new Map<MasterKind, Promise<void>>();
 
 function mapItem(doc: {
   _id: { toString(): string };
@@ -86,32 +93,122 @@ function mapItem(doc: {
   };
 }
 
+function cacheFilePath(kind: MasterKind): string {
+  return path.join(CACHE_DIR, `${kind}.json`);
+}
+
+function reviveCachedItems(items: MasterItemDto[]): MasterItemDto[] {
+  return items.map((item) => ({
+    ...item,
+    createdAt: item.createdAt ? new Date(item.createdAt) : null,
+    updatedAt: item.updatedAt ? new Date(item.updatedAt) : null,
+  }));
+}
+
+async function readKindFile(kind: MasterKind): Promise<MasterItemDto[] | null> {
+  try {
+    const raw = await readFile(cacheFilePath(kind), 'utf8');
+    const parsed = JSON.parse(raw) as CacheFile;
+    if (!Array.isArray(parsed.items)) return null;
+    return reviveCachedItems(parsed.items);
+  } catch {
+    return null;
+  }
+}
+
+async function writeKindFile(kind: MasterKind, items: MasterItemDto[]): Promise<void> {
+  await mkdir(CACHE_DIR, { recursive: true });
+  const payload: CacheFile = {
+    kind,
+    generatedAt: new Date().toISOString(),
+    items,
+  };
+  const destination = cacheFilePath(kind);
+  const temporary = `${destination}.${process.pid}.tmp`;
+  await writeFile(temporary, JSON.stringify(payload));
+  await rename(temporary, destination);
+}
+
+function rememberKind(kind: MasterKind, items: MasterItemDto[]): void {
+  kindCache.set(kind, items);
+  kindSearchText.set(
+    kind,
+    items.map((item) =>
+      `${item.name}\n${item.slug}\n${item.aliases.join('\n')}`.toLowerCase(),
+    ),
+  );
+}
+
+async function rebuildKindFromDb(kind: MasterKind): Promise<void> {
+  const rows = await MasterItem.find({ kind }).lean();
+  const items = rows.map((row) => mapItem(row)).sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.name.localeCompare(b.name);
+  });
+  await writeKindFile(kind, items);
+  rememberKind(kind, items);
+}
+
+/** Queue a DB rebuild so overlapping admin saves cannot write an older snapshot last. */
 function invalidateKind(kind?: MasterKind): void {
-  if (kind) kindCache.delete(kind);
-  else kindCache.clear();
+  const kinds = kind ? [kind] : [...MASTER_KINDS];
+  for (const nextKind of kinds) {
+    const previous = refreshTail.get(nextKind) ?? Promise.resolve();
+    const next = previous
+      .catch(() => undefined)
+      .then(() => rebuildKindFromDb(nextKind))
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'unknown error';
+        console.error(`[masters] failed to refresh ${nextKind} catalog: ${message}`);
+      });
+    refreshTail.set(nextKind, next);
+  }
 }
 
 async function loadKind(kind: MasterKind): Promise<MasterItemDto[]> {
+  const pending = refreshTail.get(kind);
+  if (pending) await pending.catch(() => undefined);
   const cached = kindCache.get(kind);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.items;
+  if (cached) return cached;
+  const fromFile = await readKindFile(kind);
+  if (fromFile) {
+    rememberKind(kind, fromFile);
+    return fromFile;
   }
-  const rows = await MasterItem.find({ kind }).sort({ sortOrder: 1, name: 1 }).lean();
-  const items = rows.map((row) => mapItem(row));
-  kindCache.set(kind, { items, expiresAt: Date.now() + CACHE_TTL_MS });
-  return items;
+  await rebuildKindFromDb(kind);
+  return kindCache.get(kind) ?? [];
+}
+
+/** Load every catalog into memory (from JSON, or from Mongo the first time). */
+export async function warmMasterCatalog(): Promise<void> {
+  await Promise.all(MASTER_KINDS.map((kind) => loadKind(kind)));
+}
+
+/** Rewrite every catalog JSON from Mongo. Used after a direct seed. */
+export async function refreshAllMasterCaches(): Promise<void> {
+  invalidateKind();
+  await Promise.all([...refreshTail.values()]);
 }
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function matchesQuery(item: MasterItemDto, q?: string): boolean {
-  if (!q?.trim()) return true;
-  const needle = normalizeMasterName(q);
-  if (item.name.toLowerCase().includes(needle)) return true;
-  if (item.slug.includes(needle)) return true;
-  return item.aliases.some((alias) => alias.toLowerCase().includes(needle));
+/** Prefix on indexed fields, plus contains once the query is long enough to be selective. */
+function nameSearchClauses(raw: string): Record<string, unknown>[] {
+  const normalized = normalizeMasterName(raw);
+  const escaped = escapeRegex(raw);
+  const escapedNorm = escapeRegex(normalized);
+  const clauses: Record<string, unknown>[] = [
+    { normalizedName: new RegExp(`^${escapedNorm}`) },
+    { externalKey: new RegExp(`^${escaped}`, 'i') },
+    { slug: new RegExp(`^${escapeRegex(raw.toLowerCase())}`) },
+  ];
+  if (raw.length >= 3) {
+    clauses.push({ name: new RegExp(escaped, 'i') }, { aliases: new RegExp(escaped, 'i') });
+  }
+  return clauses;
 }
 
 async function uniqueSlug(kind: MasterKind, source: string, excludeId?: string) {
@@ -403,12 +500,17 @@ export class MasterService {
     const kind = query.kind;
     assertKind(kind);
     const items = await loadKind(kind);
-    const visible = items.filter((item) => {
-      if (item.status === 'archived') return false;
-      if (query.parentId && (item.parentId ?? '') !== query.parentId) return false;
-      if (query.level && item.level !== query.level) return false;
-      return matchesQuery(item, query.q);
-    });
+    const texts = kindSearchText.get(kind);
+    const needle = query.q?.trim() ? normalizeMasterName(query.q) : '';
+    const visible: MasterItemDto[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.status === 'archived') continue;
+      if (query.parentId && (item.parentId ?? '') !== query.parentId) continue;
+      if (query.level && item.level !== query.level) continue;
+      if (needle && !(texts?.[i] ?? '').includes(needle)) continue;
+      visible.push(item);
+    }
     const limit = query.limit ?? 50;
     return {
       items: visible.slice(0, limit),
@@ -440,23 +542,7 @@ export class MasterService {
     }
     if (query.level) filter.level = query.level;
     if (query.q?.trim()) {
-      const raw = query.q.trim();
-      const normalized = normalizeMasterName(raw);
-      const escaped = escapeRegex(raw);
-      const escapedNorm = escapeRegex(normalized);
-      // Prefer prefix matches (cheaper on large kinds like colleges); keep contains for short queries.
-      const clauses: Record<string, unknown>[] = [
-        { normalizedName: new RegExp(`^${escapedNorm}`) },
-        { externalKey: new RegExp(`^${escaped}`, 'i') },
-        { slug: new RegExp(`^${escapeRegex(raw.toLowerCase())}`) },
-      ];
-      if (raw.length >= 3) {
-        clauses.push(
-          { name: new RegExp(escaped, 'i') },
-          { aliases: new RegExp(escaped, 'i') },
-        );
-      }
-      filter.$or = clauses;
+      filter.$or = nameSearchClauses(query.q.trim());
     }
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;
