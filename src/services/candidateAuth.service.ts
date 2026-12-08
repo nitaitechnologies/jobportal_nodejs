@@ -481,6 +481,9 @@ export class CandidateAuthService {
         id: candidate._id.toString(),
         profileCompletion: candidate.profileCompletion ?? 0,
         profileVisibility: candidate.profileVisibility,
+        profileBoostUntil: candidate.profileBoostUntil
+          ? new Date(candidate.profileBoostUntil).toISOString()
+          : null,
         profileBoosted: Boolean(
           candidate.profileBoostUntil &&
             new Date(candidate.profileBoostUntil).getTime() > Date.now(),
