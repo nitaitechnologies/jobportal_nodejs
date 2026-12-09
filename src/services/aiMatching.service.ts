@@ -189,7 +189,7 @@ export class AiMatchingService {
     const companies = await Company.find({
       _id: { $in: companyIds.map((id) => new mongoose.Types.ObjectId(id)) },
     })
-      .select('name slug logo')
+      .select('name slug logo verificationStatus')
       .lean();
     const companyMap = new Map(companies.map((c) => [c._id.toString(), c]));
 
@@ -201,13 +201,36 @@ export class AiMatchingService {
           jobId: job._id.toString(),
           title: job.title,
           slug: job.slug,
+          companyId: job.companyId.toString(),
           companyName: company?.name ?? 'Company',
+          companySlug: company?.slug ?? '',
           companyLogo: company?.logo ?? '',
+          companyVerified: company?.verificationStatus === 'verified',
           workMode: job.workMode,
           employmentType: job.employmentType,
           location: job.location?.displayName || job.location?.city || '',
+          locationCity: job.location?.city || '',
+          locationArea: job.location?.area || '',
+          locationState: job.location?.state || '',
+          latitude:
+            typeof job.location?.latitude === 'number' ? job.location.latitude : null,
+          longitude:
+            typeof job.location?.longitude === 'number' ? job.location.longitude : null,
           salaryMin: job.salaryMin ?? null,
           salaryMax: job.salaryMax ?? null,
+          experienceMin: job.experienceMin ?? 0,
+          experienceMax:
+            typeof job.experienceMax === 'number' ? job.experienceMax : null,
+          skills: Array.isArray(job.skills) ? job.skills : [],
+          openings: job.openings ?? 1,
+          education: job.education ?? '',
+          featured: Boolean(job.featured),
+          urgent: Boolean(job.urgent),
+          campusHiring: Boolean((job as { campusHiring?: boolean }).campusHiring),
+          publishedAt: job.publishedAt ?? job.createdAt ?? null,
+          applicationsCount: job.applicationsCount ?? 0,
+          contactPhone: job.contactPhone ?? '',
+          contactWhatsapp: job.contactWhatsapp ?? '',
           match,
         };
       })

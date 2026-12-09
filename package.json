@@ -16,6 +16,7 @@
     "seed:reset": "SEED_MODE=demo SEED_COMMAND=reset SEED_ALLOW_RESET=1 ts-node src/seed/index.ts",
     "seed:verify": "SEED_MODE=demo ts-node src/seed/verify.ts",
     "seed:masters": "ts-node scripts/seed-masters.ts",
+    "seed:content": "ts-node scripts/seed-site-content.ts",
     "worker:alerts": "ts-node scripts/run-job-alerts.ts",
     "worker:interview-reminders": "ts-node scripts/run-interview-reminders.ts",
     "worker:job-expiry-reminders": "ts-node scripts/run-job-expiry-reminders.ts",

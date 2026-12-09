@@ -150,8 +150,11 @@ async function rebuildKindFromDb(kind: MasterKind): Promise<void> {
 }
 
 /** Queue a DB rebuild so overlapping admin saves cannot write an older snapshot last. */
+/** Colleges stay in Mongo. A full JSON snapshot of ~70k rows is skipped. */
+const DB_QUERY_KINDS = new Set<MasterKind>(['college']);
+
 function invalidateKind(kind?: MasterKind): void {
-  const kinds = kind ? [kind] : [...MASTER_KINDS];
+  const kinds = (kind ? [kind] : [...MASTER_KINDS]).filter((nextKind) => !DB_QUERY_KINDS.has(nextKind));
   for (const nextKind of kinds) {
     const previous = refreshTail.get(nextKind) ?? Promise.resolve();
     const next = previous
@@ -172,7 +175,8 @@ async function loadKind(kind: MasterKind): Promise<MasterItemDto[]> {
   const cached = kindCache.get(kind);
   if (cached) return cached;
   const fromFile = await readKindFile(kind);
-  if (fromFile) {
+  // An empty snapshot is stale (catalog was seeded into Mongo later). Rebuild from the database.
+  if (fromFile && fromFile.length > 0) {
     rememberKind(kind, fromFile);
     return fromFile;
   }
@@ -180,9 +184,11 @@ async function loadKind(kind: MasterKind): Promise<MasterItemDto[]> {
   return kindCache.get(kind) ?? [];
 }
 
-/** Load every catalog into memory (from JSON, or from Mongo the first time). */
+/** Load every small catalog into memory (from JSON, or from Mongo the first time). */
 export async function warmMasterCatalog(): Promise<void> {
-  await Promise.all(MASTER_KINDS.map((kind) => loadKind(kind)));
+  await Promise.all(
+    MASTER_KINDS.filter((kind) => !DB_QUERY_KINDS.has(kind)).map((kind) => loadKind(kind)),
+  );
 }
 
 /** Rewrite every catalog JSON from Mongo. Used after a direct seed. */
@@ -499,24 +505,9 @@ export class MasterService {
   async listPublic(query: MasterListQuery) {
     const kind = query.kind;
     assertKind(kind);
-    const items = await loadKind(kind);
-    const texts = kindSearchText.get(kind);
-    const needle = query.q?.trim() ? normalizeMasterName(query.q) : '';
-    const visible: MasterItemDto[] = [];
-    for (let i = 0; i < items.length; i += 1) {
-      const item = items[i];
-      if (item.status === 'archived') continue;
-      if (query.parentId && (item.parentId ?? '') !== query.parentId) continue;
-      if (query.level && item.level !== query.level) continue;
-      if (needle && !(texts?.[i] ?? '').includes(needle)) continue;
-      visible.push(item);
-    }
-    const limit = query.limit ?? 50;
-    return {
-      items: visible.slice(0, limit),
-      count: Math.min(visible.length, limit),
-      total: visible.length,
-    };
+    // Always read Mongo so the candidate site matches the admin catalog,
+    // including colleges that are too large for the in-memory snapshot.
+    return this.listFromDatabase(query);
   }
 
   async resolve(input: MasterResolveInput) {
@@ -529,6 +520,35 @@ export class MasterService {
       status: 'pending',
     });
     return { item };
+  }
+
+  /** Limited Mongo search for large catalogs (colleges). Same rows admin lists. */
+  private async listFromDatabase(query: MasterListQuery) {
+    const filter: Record<string, unknown> = {
+      kind: query.kind,
+      status: { $ne: 'archived' },
+    };
+    if (query.parentId) {
+      filter.parentId = mongoose.isValidObjectId(query.parentId)
+        ? new mongoose.Types.ObjectId(query.parentId)
+        : null;
+    }
+    if (query.level) filter.level = query.level;
+    const needle = query.q?.trim() ?? '';
+    if (needle) {
+      filter.$or = nameSearchClauses(needle);
+    }
+    const limit = query.limit ?? 50;
+    const rows = await MasterItem.find(filter)
+      .sort({ sortOrder: 1, name: 1 })
+      .limit(limit)
+      .lean();
+    const items = rows.map((row) => mapItem(row));
+    return {
+      items,
+      count: items.length,
+      total: items.length,
+    };
   }
 
   async listAdmin(query: MasterListQuery & { status?: MasterStatus; page?: number }) {
