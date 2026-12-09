@@ -77,6 +77,17 @@ export class RoleAdController {
     }
   }
 
+  async listLive(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const raw = Number(req.query.limit ?? 12);
+      const limit = Number.isFinite(raw) ? raw : 12;
+      const ads = await roleAdService.listLive(limit);
+      sendSuccess(res, { ads }, 'Live role ads fetched');
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async suggest(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const query = (req as RequestWithQuery<RoleAdSuggestQuery>).validatedQuery as RoleAdSuggestQuery;

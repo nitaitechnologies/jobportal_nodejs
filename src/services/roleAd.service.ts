@@ -270,6 +270,32 @@ export class RoleAdService {
    * Live ads whose roles-master categories match the given skill/role labels.
    * Used by career coach, job-match gaps, the website, and the mobile app.
    */
+  /** Active ads inside their date window — public job feed. */
+  async listLive(limit = 12): Promise<PublicRoleAd[]> {
+    const cap = Math.min(20, Math.max(1, limit));
+    const ads = await RoleAd.find(liveFilter()).sort({ fromDate: -1, createdAt: -1 }).limit(cap).lean();
+    if (ads.length === 0) return [];
+    const categoryIds = uniqueIds(
+      ads.flatMap((ad) => (ad.categoryIds ?? []).map((id) => id.toString())),
+    );
+    const categories = await loadCategories(categoryIds);
+    return ads.map((ad) => ({
+      id: ad._id.toString(),
+      companyName: ad.companyName,
+      description: ad.description ?? '',
+      bannerUrl: ad.bannerUrl,
+      mobileBannerUrl: ad.mobileBannerUrl ?? '',
+      linkUrl: ad.linkUrl,
+      type: ad.type,
+      fromDate: ad.fromDate,
+      toDate: ad.toDate,
+      categories: (ad.categoryIds ?? [])
+        .map((id) => categories.get(id.toString()))
+        .filter((item): item is CategorySummary => Boolean(item)),
+      matchedSkills: [],
+    }));
+  }
+
   async findLiveForSkills(skills: string[], limit = 12): Promise<PublicRoleAd[]> {
     const cleaned = [...new Set(skills.map((skill) => skill.trim()).filter((skill) => skill.length >= 2))].slice(
       0,
