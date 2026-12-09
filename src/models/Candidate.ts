@@ -142,6 +142,17 @@ const candidateSchema = new Schema(
     allowEmployerContact: { type: Boolean, default: true },
     /** When false, employers cannot download/view resume file. */
     resumeVisibleToEmployers: { type: Boolean, default: true },
+    /** When false, activity is not used for job recommendations. */
+    useActivityForRecommendations: { type: Boolean, default: true },
+    /** Candidate notification delivery preferences (settings). */
+    notificationPreferences: {
+      jobRecommendations: { type: Boolean, default: true },
+      applicationUpdates: { type: Boolean, default: true },
+      interviewUpdates: { type: Boolean, default: true },
+      savedJobAlerts: { type: Boolean, default: true },
+      jobAlerts: { type: Boolean, default: true },
+      platformUpdates: { type: Boolean, default: false },
+    },
     profileCompletion: {
       type: Number,
       min: 0,
@@ -151,6 +162,27 @@ const candidateSchema = new Schema(
     /** Demo candidate boost — profiles sort ahead until this time. */
     profileBoostUntil: { type: Date, default: null },
     profileBoostPlan: { type: String, default: '', maxlength: 120 },
+    /** Coins bought via JobEver Credit (demo checkout). */
+    boostCoinsBought: { type: Number, min: 0, default: 0 },
+    /** Boost / credit purchase history for /plans. */
+    boostPurchases: {
+      type: [
+        {
+          purchaseId: { type: String, trim: true, required: true, maxlength: 80 },
+          kind: { type: String, enum: ['boost', 'credits'], default: 'boost' },
+          planName: { type: String, trim: true, default: '', maxlength: 120 },
+          variantLabel: { type: String, trim: true, default: '', maxlength: 120 },
+          months: { type: Number, min: 0, default: 0 },
+          days: { type: Number, min: 0, default: 0 },
+          amount: { type: Number, min: 0, default: 0 },
+          coinsUsed: { type: Number, min: 0, default: 0 },
+          coinsAdded: { type: Number, min: 0, default: 0 },
+          paidAt: { type: Date, default: Date.now },
+          until: { type: Date, default: null },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,

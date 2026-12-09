@@ -35,8 +35,16 @@ const candidateProfileRouter = Router();
 
 candidateProfileRouter.use(authenticate, requireRole('candidate'), requireCandidate);
 
+candidateProfileRouter.get('/boost', (req, res, next) => {
+  void candidateProfileController.getBoostWallet(req, res, next);
+});
+
 candidateProfileRouter.post('/boost', (req, res, next) => {
   void candidateProfileController.activateDemoBoost(req, res, next);
+});
+
+candidateProfileRouter.post('/boost/credits', (req, res, next) => {
+  void candidateProfileController.purchaseBoostCredits(req, res, next);
 });
 
 candidateProfileRouter.get('/', (req, res, next) => {

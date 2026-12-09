@@ -65,16 +65,79 @@ function findSubdocById<T extends { _id?: { toString(): string } }>(
   return items.find((item) => item._id?.toString() === id);
 }
 
+function sumBoostCoinsUsed(candidate: {
+  get(path: string): unknown;
+}): number {
+  const purchases = candidate.get('boostPurchases');
+  if (!Array.isArray(purchases)) return 0;
+  return purchases.reduce((sum, item) => {
+    const row = item as { coinsUsed?: number };
+    return sum + (Number(row.coinsUsed) || 0);
+  }, 0);
+}
+
+function mapBoostPurchase(raw: Record<string, unknown> | null | undefined) {
+  if (!raw) return null;
+  const until = raw.until ? new Date(raw.until as string | Date) : null;
+  const paidAt = raw.paidAt ? new Date(raw.paidAt as string | Date) : new Date();
+  return {
+    id: String(raw.purchaseId ?? ''),
+    kind: raw.kind === 'credits' ? 'credits' : 'boost',
+    planName: String(raw.planName ?? ''),
+    variantLabel: String(raw.variantLabel ?? ''),
+    months: Number(raw.months ?? 0),
+    days: Number(raw.days ?? 0),
+    amount: Number(raw.amount ?? 0),
+    coinsUsed: Number(raw.coinsUsed ?? 0),
+    coinsAdded: Number(raw.coinsAdded ?? 0),
+    paidAt: Number.isNaN(paidAt.getTime()) ? new Date().toISOString() : paidAt.toISOString(),
+    until:
+      until && !Number.isNaN(until.getTime()) ? until.toISOString() : null,
+  };
+}
+
+function mapBoostWallet(candidate: {
+  get(path: string): unknown;
+}) {
+  const bought = Number(candidate.get('boostCoinsBought') ?? 0);
+  const spent = sumBoostCoinsUsed(candidate);
+  const purchases = Array.isArray(candidate.get('boostPurchases'))
+    ? (candidate.get('boostPurchases') as Record<string, unknown>[])
+    : [];
+  const until = candidate.get('profileBoostUntil') as Date | null | undefined;
+  return {
+    boughtCoins: bought,
+    spentCoins: spent,
+    coinBalance: Math.max(0, bought - spent),
+    profileBoostUntil:
+      until && new Date(until).getTime() > Date.now()
+        ? new Date(until).toISOString()
+        : null,
+    profileBoostPlan: String(candidate.get('profileBoostPlan') ?? ''),
+    profileBoosted: Boolean(until && new Date(until).getTime() > Date.now()),
+    purchases: purchases.map((item) => mapBoostPurchase(item)).filter(Boolean),
+  };
+}
+
 export class CandidateProfileService {
   async activateDemoBoost(
     userId: string,
     months: number,
     planName: string,
     days = 0,
+    meta?: {
+      purchaseId?: string;
+      variantLabel?: string;
+      amount?: number;
+      coinsUsed?: number;
+    },
   ) {
     const { candidate } = await loadOwnedProfile(userId);
     const daySpan = Math.round(days || 0);
-    const span = daySpan > 0 ? Math.max(1, Math.min(90, daySpan)) : Math.max(1, Math.min(24, Math.round(months || 1))) * 30;
+    const span =
+      daySpan > 0
+        ? Math.max(1, Math.min(90, daySpan))
+        : Math.max(1, Math.min(24, Math.round(months || 1))) * 30;
     const until = new Date();
     const current = candidate.get('profileBoostUntil') as Date | null | undefined;
     const start =
@@ -82,6 +145,28 @@ export class CandidateProfileService {
     start.setDate(start.getDate() + span);
     candidate.set('profileBoostUntil', start);
     candidate.set('profileBoostPlan', planName.slice(0, 120));
+
+    // coinsUsed may include referral coins (tracked on the frontend wallet) —
+    // record the spend in history; bought-coin balance is still source of truth for Credit packs.
+    const coinsUsed = Math.max(0, Math.round(meta?.coinsUsed ?? 0));
+
+    const purchases = Array.isArray(candidate.get('boostPurchases'))
+      ? ([...(candidate.get('boostPurchases') as object[])] as Record<string, unknown>[])
+      : [];
+    purchases.unshift({
+      purchaseId: (meta?.purchaseId || `boost-${Date.now()}`).slice(0, 80),
+      kind: 'boost',
+      planName: planName.slice(0, 120),
+      variantLabel: String(meta?.variantLabel ?? '').slice(0, 120),
+      months: daySpan > 0 ? 0 : Math.max(1, Math.min(24, Math.round(months || 1))),
+      days: span,
+      amount: Math.max(0, Math.round(meta?.amount ?? 0)),
+      coinsUsed,
+      coinsAdded: 0,
+      paidAt: new Date(),
+      until: start,
+    });
+    candidate.set('boostPurchases', purchases.slice(0, 50));
     await candidate.save();
     return {
       boosted: true,
@@ -89,7 +174,60 @@ export class CandidateProfileService {
       planName,
       months: daySpan > 0 ? 0 : Math.max(1, Math.min(24, Math.round(months || 1))),
       days: span,
+      purchase: mapBoostPurchase(purchases[0]),
+      wallet: mapBoostWallet(candidate),
     };
+  }
+
+  async purchaseBoostCredits(
+    userId: string,
+    input: {
+      coins: number;
+      amount?: number;
+      planName?: string;
+      variantLabel?: string;
+      purchaseId?: string;
+    },
+  ) {
+    const { candidate } = await loadOwnedProfile(userId);
+    const coins = Math.max(0, Math.round(input.coins || 0));
+    if (coins < 1) {
+      throw new AppError('Coins must be at least 1', HTTP_STATUS.BAD_REQUEST, [
+        { path: 'coins', message: 'Coins must be at least 1' },
+      ]);
+    }
+    const bought = Number(candidate.get('boostCoinsBought') ?? 0) + coins;
+    candidate.set('boostCoinsBought', bought);
+
+    const purchases = Array.isArray(candidate.get('boostPurchases'))
+      ? ([...(candidate.get('boostPurchases') as object[])] as Record<string, unknown>[])
+      : [];
+    purchases.unshift({
+      purchaseId: (input.purchaseId || `credits-${Date.now()}`).slice(0, 80),
+      kind: 'credits',
+      planName: String(input.planName || 'JobEver Credit').slice(0, 120),
+      variantLabel: String(input.variantLabel || `${coins} coins`).slice(0, 120),
+      months: 0,
+      days: 0,
+      amount: Math.max(0, Math.round(input.amount ?? 0)),
+      coinsUsed: 0,
+      coinsAdded: coins,
+      paidAt: new Date(),
+      until: null,
+    });
+    candidate.set('boostPurchases', purchases.slice(0, 50));
+    await candidate.save();
+    return {
+      coinsAdded: coins,
+      boostCoinsBought: bought,
+      purchase: mapBoostPurchase(purchases[0]),
+      wallet: mapBoostWallet(candidate),
+    };
+  }
+
+  async getBoostWallet(userId: string) {
+    const { candidate } = await loadOwnedProfile(userId);
+    return mapBoostWallet(candidate);
   }
 
   async getOwnProfile(userId: string) {
@@ -207,6 +345,8 @@ export class CandidateProfileService {
       'profileVisibility',
       'allowEmployerContact',
       'resumeVisibleToEmployers',
+      'useActivityForRecommendations',
+      'notificationPreferences',
       'resume',
     ];
 
@@ -292,6 +432,29 @@ export class CandidateProfileService {
           instagram: input.socialLinks.instagram ?? candidate.socialLinks?.instagram ?? '',
           github: input.socialLinks.github ?? candidate.socialLinks?.github ?? '',
           website: input.socialLinks.website ?? candidate.socialLinks?.website ?? '',
+        };
+        continue;
+      }
+
+      if (field === 'notificationPreferences' && input.notificationPreferences) {
+        const current = (candidate.notificationPreferences ?? {}) as {
+          jobRecommendations?: boolean;
+          applicationUpdates?: boolean;
+          interviewUpdates?: boolean;
+          savedJobAlerts?: boolean;
+          jobAlerts?: boolean;
+          platformUpdates?: boolean;
+        };
+        const next = input.notificationPreferences;
+        candidate.notificationPreferences = {
+          jobRecommendations:
+            next.jobRecommendations ?? current.jobRecommendations ?? true,
+          applicationUpdates:
+            next.applicationUpdates ?? current.applicationUpdates ?? true,
+          interviewUpdates: next.interviewUpdates ?? current.interviewUpdates ?? true,
+          savedJobAlerts: next.savedJobAlerts ?? current.savedJobAlerts ?? true,
+          jobAlerts: next.jobAlerts ?? current.jobAlerts ?? true,
+          platformUpdates: next.platformUpdates ?? current.platformUpdates ?? false,
         };
         continue;
       }

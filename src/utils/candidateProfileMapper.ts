@@ -130,6 +130,15 @@ export function mapSafeCandidateProfile(candidate: CandidateDoc) {
     profileVisibility: candidate.profileVisibility ?? 'public',
     allowEmployerContact: candidate.allowEmployerContact !== false,
     resumeVisibleToEmployers: candidate.resumeVisibleToEmployers !== false,
+    useActivityForRecommendations: candidate.useActivityForRecommendations !== false,
+    notificationPreferences: {
+      jobRecommendations: candidate.notificationPreferences?.jobRecommendations !== false,
+      applicationUpdates: candidate.notificationPreferences?.applicationUpdates !== false,
+      interviewUpdates: candidate.notificationPreferences?.interviewUpdates !== false,
+      savedJobAlerts: candidate.notificationPreferences?.savedJobAlerts !== false,
+      jobAlerts: candidate.notificationPreferences?.jobAlerts !== false,
+      platformUpdates: candidate.notificationPreferences?.platformUpdates === true,
+    },
     profileCompletion: candidate.profileCompletion ?? 0,
   };
 }

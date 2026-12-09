@@ -228,6 +228,18 @@ export const candidateProfileUpdateSchema = z
     profileVisibility: z.enum(PROFILE_VISIBILITY).optional(),
     allowEmployerContact: z.boolean().optional(),
     resumeVisibleToEmployers: z.boolean().optional(),
+    useActivityForRecommendations: z.boolean().optional(),
+    notificationPreferences: z
+      .object({
+        jobRecommendations: z.boolean().optional(),
+        applicationUpdates: z.boolean().optional(),
+        interviewUpdates: z.boolean().optional(),
+        savedJobAlerts: z.boolean().optional(),
+        jobAlerts: z.boolean().optional(),
+        platformUpdates: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
     resume: optionalUrl.optional(),
   })
   .strict()

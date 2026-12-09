@@ -34,7 +34,15 @@ export class CandidateProfileController {
 
   async activateDemoBoost(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const body = req.body as { months?: number; days?: number; planName?: string };
+      const body = req.body as {
+        months?: number;
+        days?: number;
+        planName?: string;
+        purchaseId?: string;
+        variantLabel?: string;
+        amount?: number;
+        coinsUsed?: number;
+      };
       const months = Number(body.months ?? 1);
       const days = Number(body.days ?? 0);
       const planName = String(body.planName ?? 'JobEver Boost');
@@ -43,8 +51,45 @@ export class CandidateProfileController {
         months,
         planName,
         days,
+        {
+          purchaseId: body.purchaseId,
+          variantLabel: body.variantLabel,
+          amount: body.amount,
+          coinsUsed: body.coinsUsed,
+        },
       );
       sendSuccess(res, data, 'Profile boost activated');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getBoostWallet(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await candidateProfileService.getBoostWallet(requireAuthUserId(req));
+      sendSuccess(res, data, 'Boost wallet fetched');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async purchaseBoostCredits(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const body = req.body as {
+        coins?: number;
+        amount?: number;
+        planName?: string;
+        variantLabel?: string;
+        purchaseId?: string;
+      };
+      const data = await candidateProfileService.purchaseBoostCredits(requireAuthUserId(req), {
+        coins: Number(body.coins ?? 0),
+        amount: body.amount,
+        planName: body.planName,
+        variantLabel: body.variantLabel,
+        purchaseId: body.purchaseId,
+      });
+      sendSuccess(res, data, 'Boost credits added');
     } catch (error) {
       next(error);
     }
