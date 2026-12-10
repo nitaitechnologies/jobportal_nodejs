@@ -34,7 +34,9 @@ export class ReferralController {
   async adminOverview(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       requireAdmin(req);
-      sendSuccess(res, await referralService.adminOverview(), 'Referrals fetched');
+      const page = Number(req.query.page) || 1;
+      const limit = Number(req.query.limit) || 10;
+      sendSuccess(res, await referralService.adminOverview(page, limit), 'Referrals fetched');
     } catch (error) {
       next(error);
     }
@@ -44,12 +46,17 @@ export class ReferralController {
     try {
       const admin = requireAdmin(req);
       const body = req.body as AdminReferralPointsInput;
-      const data = await referralService.setPointsPerSignup(admin, body.pointsPerSignup);
+      const data = await referralService.setPointsPerSignup(
+        admin,
+        body.pointsPerSignup,
+        body.rupeesPer1000Coins,
+      );
       sendSuccess(res, data, 'Referral points updated');
     } catch (error) {
       next(error);
     }
   }
+
 }
 
 export const referralController = new ReferralController();

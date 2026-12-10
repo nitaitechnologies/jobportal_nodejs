@@ -18,7 +18,7 @@ import {
   mapPublicCareerArticleSummary,
   type PublicAuthor,
 } from '../utils/careerArticleMapper';
-import { createUniqueSlug } from '../utils/slug';
+import { createUniqueSlug, slugify } from '../utils/slug';
 import { trackSafely } from './analytics.service';
 import type {
   AdminCareerAdviceQuery,
@@ -169,7 +169,16 @@ export class CareerAdviceService {
   }
 
   async create(admin: AuthenticatedAdmin, input: CareerArticleCreateInput) {
-    const slug = await uniqueArticleSlug(input.title);
+    const requested = input.slug?.trim();
+    const slug = requested
+      ? slugify(requested)
+      : await uniqueArticleSlug(input.title);
+    if (requested) {
+      const taken = await CareerArticle.findOne({ slug }).select('_id');
+      if (taken) {
+        throw new AppError('An article with this slug already exists', HTTP_STATUS.CONFLICT);
+      }
+    }
     const content = sanitizeArticleContent(input.content);
 
     try {
@@ -266,7 +275,17 @@ export class CareerAdviceService {
 
     if (input.title !== undefined) {
       article.title = input.title;
-      // Slug stays stable on title change.
+    }
+    if (input.slug?.trim()) {
+      const slug = slugify(input.slug);
+      const taken = await CareerArticle.findOne({
+        slug,
+        _id: { $ne: article._id },
+      }).select('_id');
+      if (taken) {
+        throw new AppError('An article with this slug already exists', HTTP_STATUS.CONFLICT);
+      }
+      article.slug = slug;
     }
     if (input.excerpt !== undefined) {
       article.excerpt = input.excerpt;
@@ -376,6 +395,14 @@ export class CareerAdviceService {
         authors.get(article.authorId.toString()) ?? null,
       ),
     };
+  }
+
+  async remove(id: string) {
+    const article = await CareerArticle.findByIdAndDelete(id);
+    if (!article) {
+      throw new AppError('Article not found', HTTP_STATUS.NOT_FOUND);
+    }
+    return { id };
   }
 
   async archive(id: string) {

@@ -35,6 +35,38 @@ adminCareerAdviceRouter.get(
 );
 
 adminCareerAdviceRouter.get(
+  '/categories',
+  requirePermission(PERMISSIONS.ARTICLES_READ),
+  (req, res, next) => {
+    void careerAdviceController.listCategories(req, res, next);
+  },
+);
+
+adminCareerAdviceRouter.post(
+  '/categories',
+  requirePermission(PERMISSIONS.ARTICLES_CREATE),
+  (req, res, next) => {
+    void careerAdviceController.createCategory(req, res, next);
+  },
+);
+
+adminCareerAdviceRouter.delete(
+  '/categories/:id',
+  requirePermission(PERMISSIONS.ARTICLES_DELETE),
+  (req, res, next) => {
+    void careerAdviceController.deleteCategory(req, res, next);
+  },
+);
+
+adminCareerAdviceRouter.patch(
+  '/categories/:id',
+  requirePermission(PERMISSIONS.ARTICLES_UPDATE),
+  (req, res, next) => {
+    void careerAdviceController.updateCategory(req, res, next);
+  },
+);
+
+adminCareerAdviceRouter.get(
   '/:id',
   requirePermission(PERMISSIONS.ARTICLES_READ),
   validateCareerArticleIdParam,
@@ -87,6 +119,15 @@ adminCareerAdviceRouter.patch(
   validateCareerArticleIdParam,
   (req, res, next) => {
     void careerAdviceController.unpublish(req, res, next);
+  },
+);
+
+adminCareerAdviceRouter.delete(
+  '/:id/remove',
+  requirePermission(PERMISSIONS.ARTICLES_DELETE),
+  validateCareerArticleIdParam,
+  (req, res, next) => {
+    void careerAdviceController.deleteArticle(req, res, next);
   },
 );
 

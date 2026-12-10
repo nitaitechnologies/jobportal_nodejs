@@ -45,6 +45,13 @@ const tagsSchema = z
 export const careerArticleCreateSchema = z
   .object({
     title: z.string().trim().min(5).max(200),
+    slug: z
+      .string()
+      .trim()
+      .max(180)
+      .optional()
+      .default('')
+      .transform((value) => value.toLowerCase()),
     excerpt: z.string().trim().max(500).optional().default(''),
     content: z.string().trim().min(20).max(100_000),
     featuredImage: httpsOrHttpUrl.optional().default(''),
@@ -58,6 +65,7 @@ export const careerArticleCreateSchema = z
 export const careerArticleUpdateSchema = z
   .object({
     title: z.string().trim().min(5).max(200).optional(),
+    slug: z.string().trim().max(180).optional(),
     excerpt: z.string().trim().max(500).optional(),
     content: z.string().trim().min(20).max(100_000).optional(),
     featuredImage: httpsOrHttpUrl.optional(),
@@ -111,7 +119,6 @@ export const careerArticleSlugParamSchema = z.object({
 });
 
 export const CAREER_ARTICLE_FORBIDDEN_FIELDS = [
-  'slug',
   'authorId',
   'status',
   'publishedAt',
@@ -122,6 +129,23 @@ export const CAREER_ARTICLE_FORBIDDEN_FIELDS = [
   'id',
 ] as const;
 
+export const careerAdviceCategorySchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    slug: z.string().trim().max(140).optional().default(''),
+  })
+  .strict();
+
+export const careerAdviceCategoryUpdateSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    slug: z.string().trim().min(2).max(140).optional(),
+    status: z.enum(['active', 'inactive']).optional(),
+  })
+  .strict();
+
+export type CareerAdviceCategoryInput = z.infer<typeof careerAdviceCategorySchema>;
+export type CareerAdviceCategoryUpdateInput = z.infer<typeof careerAdviceCategoryUpdateSchema>;
 export type CareerArticleCreateInput = z.infer<typeof careerArticleCreateSchema>;
 export type CareerArticleUpdateInput = z.infer<typeof careerArticleUpdateSchema>;
 export type PublicCareerAdviceQuery = z.infer<typeof publicCareerAdviceQuerySchema>;

@@ -8,7 +8,9 @@ import { AppError } from '../utils/AppError';
 import { ensureDefaultSettings, settingsService } from './settings.service';
 
 const POINTS_KEY = 'referral.pointsPerSignup';
-const DEFAULT_POINTS = 50;
+const VALUE_KEY = 'referral.rupeesPer1000Coins';
+const DEFAULT_POINTS = 1000;
+const DEFAULT_RUPEES_PER_1000 = 100;
 const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 export type ReferralRole = 'candidate' | 'employer';
@@ -41,6 +43,12 @@ async function pointsPerSignup(): Promise<number> {
   return Math.min(100000, Math.max(0, Math.floor(value)));
 }
 
+async function rupeesPer1000Coins(): Promise<number> {
+  const value = await settingsService.getNumber(VALUE_KEY, DEFAULT_RUPEES_PER_1000);
+  if (!Number.isFinite(value)) return DEFAULT_RUPEES_PER_1000;
+  return Math.min(100000, Math.max(0, Math.floor(value)));
+}
+
 export class ReferralService {
   async ensureCode(userId: mongoose.Types.ObjectId | string, role: ReferralRole) {
     const existing = await ReferralCode.findOne({ userId });
@@ -65,10 +73,11 @@ export class ReferralService {
 
   async getMine(userId: string, role: ReferralRole) {
     const codeDoc = await this.ensureCode(userId, role);
-    const [wallet, credits, reward] = await Promise.all([
+    const [wallet, credits, reward, coinValue] = await Promise.all([
       PointWallet.findOne({ userId }).select('balance'),
       ReferralCredit.find({ referrerUserId: userId }).sort({ createdAt: -1 }).limit(30).lean(),
       pointsPerSignup(),
+      rupeesPer1000Coins(),
     ]);
 
     const referredIds = credits.map((row) => row.referredUserId);
@@ -82,6 +91,7 @@ export class ReferralService {
       sharePath: `/r/${codeDoc.code}`,
       balance: wallet?.balance ?? 0,
       pointsPerSignup: reward,
+      rupeesPer1000Coins: coinValue,
       referrals: credits.map((row) => {
         const person = byId.get(String(row.referredUserId));
         return {
@@ -160,13 +170,18 @@ export class ReferralService {
     return { awarded: true, points };
   }
 
-  async adminOverview() {
-    const [reward, credits, walletAgg] = await Promise.all([
+  async adminOverview(page = 1, limit = 10) {
+    const safeLimit = Math.min(50, Math.max(1, Math.floor(limit)));
+    const safePage = Math.max(1, Math.floor(page));
+    const skip = (safePage - 1) * safeLimit;
+    const [reward, coinValue, credits, walletAgg, referralTotal] = await Promise.all([
       pointsPerSignup(),
-      ReferralCredit.find().sort({ createdAt: -1 }).limit(40).lean(),
+      rupeesPer1000Coins(),
+      ReferralCredit.find().sort({ createdAt: -1 }).skip(skip).limit(safeLimit).lean(),
       PointWallet.aggregate<{ balance: number; wallets: number }>([
         { $group: { _id: null, balance: { $sum: '$balance' }, wallets: { $sum: 1 } } },
       ]),
+      ReferralCredit.countDocuments(),
     ]);
 
     const userIds = [
@@ -181,10 +196,16 @@ export class ReferralService {
 
     return {
       pointsPerSignup: reward,
+      rupeesPer1000Coins: coinValue,
       totals: {
         wallets: totals.wallets,
         pointsInWallets: totals.balance,
-        referrals: await ReferralCredit.countDocuments(),
+        referrals: referralTotal,
+      },
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        total: referralTotal,
       },
       referrals: credits.map((row) => {
         const referrer = byId.get(String(row.referrerUserId));
@@ -208,12 +229,26 @@ export class ReferralService {
     };
   }
 
-  async setPointsPerSignup(admin: AuthenticatedAdmin, points: number) {
+  async setPointsPerSignup(
+    admin: AuthenticatedAdmin,
+    points: number,
+    rupees?: number,
+  ) {
     await ensureDefaultSettings();
     const updated = await settingsService.update(admin, POINTS_KEY, { value: points });
     const value = updated.setting.value;
-    return { pointsPerSignup: typeof value === 'number' ? value : points };
+    let savedRupees = await rupeesPer1000Coins();
+    if (rupees !== undefined) {
+      const valueUpdated = await settingsService.update(admin, VALUE_KEY, { value: rupees });
+      savedRupees =
+        typeof valueUpdated.setting.value === 'number' ? valueUpdated.setting.value : rupees;
+    }
+    return {
+      pointsPerSignup: typeof value === 'number' ? value : points,
+      rupeesPer1000Coins: savedRupees,
+    };
   }
+
 }
 
 export const referralService = new ReferralService();

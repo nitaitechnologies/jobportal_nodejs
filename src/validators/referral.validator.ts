@@ -8,6 +8,7 @@ export const optionalReferralCode = z
 export const adminReferralPointsSchema = z
   .object({
     pointsPerSignup: z.coerce.number().int().min(0).max(100000),
+    rupeesPer1000Coins: z.coerce.number().int().min(0).max(100000).optional(),
   })
   .strict();
 

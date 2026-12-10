@@ -3,7 +3,7 @@ import type { ArticleStatus } from '../constants/enums';
 const TRANSITIONS: Record<ArticleStatus, ArticleStatus[]> = {
   draft: ['published', 'archived'],
   published: ['draft', 'archived'],
-  archived: ['draft'],
+  archived: ['draft', 'published'],
 };
 
 export function canTransitionArticleStatus(
@@ -17,7 +17,7 @@ export function canTransitionArticleStatus(
 }
 
 export function canPublishArticle(status: ArticleStatus): boolean {
-  return status === 'draft' || status === 'published';
+  return status === 'draft' || status === 'published' || status === 'archived';
 }
 
 export function canUnpublishArticle(status: ArticleStatus): boolean {
